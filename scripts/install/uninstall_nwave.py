@@ -576,6 +576,8 @@ class NWaveUninstaller:
                     f"    📄 Found OMP skills manifest: {omp_skills_manifest}"
                 )
 
+        installation_found |= self._report_vibe_manifests()
+
         native_runtime_dir = host_neutral_runtime_dir() / "des"
         if native_runtime_dir.exists():
             installation_found = True
@@ -1760,6 +1762,71 @@ class NWaveUninstaller:
         else:
             self.logger.warn(f"  ⚠️ Devin skills removal: {result.message}")
 
+    def _report_vibe_manifests(self) -> bool:
+        """Log each nWave manifest found under the Vibe home; True when any exists."""
+        from scripts.shared.install_paths import (
+            vibe_agents_dir,
+            vibe_plugins_dir,
+            vibe_skills_dir,
+        )
+
+        found = [
+            manifest
+            for manifest in (
+                vibe_skills_dir() / ".nwave-manifest.json",
+                vibe_agents_dir() / ".nwave-agents-manifest.json",
+                vibe_plugins_dir() / "nwave" / ".nwave-des-manifest.json",
+            )
+            if manifest.exists()
+        ]
+        for manifest in found:
+            self.logger.info(f"    📄 Found Vibe manifest: {manifest}")
+        return bool(found)
+
+    def remove_vibe_assets(self) -> None:
+        """Remove manifest-owned nWave skills and agents and the nWave guard plugin from Vibe.
+
+        Only names the Vibe skills and agents manifests record are removed, and the guard
+        plugin folder only while its hooks file still matches the digest its manifest records.
+        """
+        if self.dry_run:
+            self.logger.info(
+                "  🚨 [DRY RUN] Would remove Vibe skills, agents and guard plugin"
+            )
+            return
+
+        try:
+            from scripts.install.plugins.base import InstallContext
+            from scripts.install.plugins.vibe_agents_plugin import VibeAgentsPlugin
+            from scripts.install.plugins.vibe_guard_plugin import VibeGuardPlugin
+            from scripts.install.plugins.vibe_skills_plugin import VibeSkillsPlugin
+        except ImportError:
+            from plugins.base import InstallContext
+            from plugins.vibe_agents_plugin import VibeAgentsPlugin
+            from plugins.vibe_guard_plugin import VibeGuardPlugin
+            from plugins.vibe_skills_plugin import VibeSkillsPlugin
+
+        context = InstallContext(
+            claude_dir=self.claude_config_dir,
+            scripts_dir=self.claude_config_dir / "scripts",
+            templates_dir=self.claude_config_dir / "templates",
+            logger=self.logger,
+        )
+        for label, plugin in (
+            ("skills", VibeSkillsPlugin()),
+            ("agents", VibeAgentsPlugin()),
+            ("guard plugin", VibeGuardPlugin()),
+        ):
+            try:
+                result = plugin.uninstall(context)
+            except OSError as error:
+                self.logger.warn(f"  ⚠️ Vibe {label} removal failed: {error}")
+                continue
+            if result.success:
+                self.logger.info(f"  🗑️ Removed Vibe {label}")
+            else:
+                self.logger.warn(f"  ⚠️ Vibe {label} removal: {result.message}")
+
     def remove_omp_assets(self) -> None:
         """Remove manifest-owned OMP skills, agents, commands and extension.
 
@@ -2256,6 +2323,7 @@ def main():
     uninstaller.remove_cursor_des_hooks()
     uninstaller.remove_kept_hook_registrations()
     uninstaller.remove_devin_skills()
+    uninstaller.remove_vibe_assets()
     uninstaller.remove_omp_assets()
     uninstaller.remove_des_hook_scripts()
     uninstaller.remove_attribution()

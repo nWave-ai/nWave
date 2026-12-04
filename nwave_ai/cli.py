@@ -824,7 +824,7 @@ def _handle_install(args: list[str]) -> int:
     Flags handled here:
         --platform <tool>  target agentic tool to provision for
                            (claude-code / opencode / codex / cursor / copilot / omp /
-                           devin, or auto / all). Forwarded
+                           devin / pi / vibe, or auto / all). Forwarded
                            unchanged to install_nwave.py; this is the
                            entry point the cross-OS RC smoke matrix depends
                            on (ADR-PLAT-007).
@@ -1200,6 +1200,7 @@ def _selected_native_hosts() -> list[_NativeHost]:
             codex_config_dir,
             devin_config_dir,
             omp_agent_dir,
+            vibe_home,
         )
     except ImportError:
         return []
@@ -1209,6 +1210,7 @@ def _selected_native_hosts() -> list[_NativeHost]:
         _NativeHost("codex", codex_config_dir()),
         _NativeHost("cursor", cursor_config_dir(Path.home())),
         _NativeHost("devin", devin_config_dir()),
+        _NativeHost("vibe", vibe_home()),
         _NativeHost("omp", omp_agent_dir()),
         _NativeHost("opencode", opencode_config_dir()),
         _NativeHost("copilot", copilot_config_dir(Path.home())),

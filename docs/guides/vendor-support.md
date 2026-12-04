@@ -13,7 +13,7 @@ DES module, and the installer writes no runtime copy. Delivery runs through
 ## What each platform receives
 
 The `--platform` flag accepts exactly: `auto`, `claude-code`, `opencode`,
-`codex`, `cursor`, `copilot`, `omp`, `devin`, `all`. Auto-detection never
+`codex`, `cursor`, `copilot`, `omp`, `devin`, `vibe`, `all`. Auto-detection never
 guesses a host: with no detected host the installer refuses before writing
 anything.
 
@@ -26,7 +26,8 @@ anything.
 | `cursor` | A global user hooks file (`~/.cursor/hooks.json`) only | Installer self-validation | [Installing for Cursor](installing-cursor.md) |
 | `copilot` | Hooks, public roles as custom agents (`~/.copilot/agents/`), public skills (`~/.copilot/skills/`); project-level agents, skills and prompt files (`.github/`) only when the user runs `nwave-ai project copilot enable --yes` | Installer self-validation, plus observations on the real CLI (below). VS Code chat: documented, not observed in VS Code | [Installing for Copilot](installing-copilot.md) |
 | `devin` | Public skills under `~/.config/devin/skills/` plus a manifest | Installer self-validation | [Installing for Devin](installing-devin.md) |
-| `all` | The union of all seven hosts | Combination of the above | — |
+| `vibe` | Public skills under `~/.vibe/skills/` (each one also a slash command), public roles as subagents under `~/.vibe/agents/`, each with a manifest, and the `nwave` guard plugin under `~/.vibe/plugins/` | Installer self-validation | [Installing for Mistral Vibe](installing-vibe.md) |
+| `all` | The union of all hosts | Combination of the above | — |
 
 ## How deeply each host is verified
 
@@ -91,6 +92,9 @@ use that host's installer validation instead.
 - **Devin (skills-only):** the skills install as methodology guidance for
   Devin's sessions. There is no hook API on Devin and no agent surface, so
   nothing enforces or drives delivery automatically.
+- **Mistral Vibe:** skills (each one also a `/nw-*` slash command), role
+  subagents and a `pre_tool` guard hook that fails closed. The guard checks
+  shell, write and edit calls.
 - **OMP:** close to the full surface — skills, agents, `/nw-*` commands and
   a tool-call guard extension, which carries OMP's hooks; OMP's extension events
   differ from Claude Code hooks.
@@ -117,5 +121,6 @@ upgrade goes wrong.
 - [Installing for Devin](installing-devin.md)
 - [Installing for Codex](installing-codex.md)
 - [Installing for OMP](installing-omp.md)
+- [Installing for Mistral Vibe](installing-vibe.md)
 - [Migrating from 3.x](migrating-from-3x.md)
 - [Troubleshooting guide](troubleshooting-guide/)

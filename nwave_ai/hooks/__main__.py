@@ -59,7 +59,7 @@ from nwave_ai.platform.result import Failure
 
 
 EVENTS = EVENT_NAMES
-HOSTS = ("claude", "codex", "cursor", "copilot", "omp", "opencode", "pi")
+HOSTS = ("claude", "codex", "cursor", "copilot", "omp", "opencode", "pi", "vibe")
 _EVENT_ACTIONS = {
     "SubagentStop": "subagent-stop",
     "SessionStart": "session-start",
@@ -733,6 +733,122 @@ def copilot_pre_tool_use(event: str, payload: str) -> int:
     return 0
 
 
+#: Vibe's qualified builtin tool names -> the Claude tool name the kept handlers read (Vibe 3.1.5,
+#: _hook_matcher._BUILTIN_MODEL_NAMES). The guard plugin's hook matches these three tools only.
+VIBE_TOOL_NAMES: dict[str, str] = {
+    "file_system.bash": "Bash",
+    "file_system.write_file": "Write",
+    "file_system.edit": "Edit",
+}
+
+
+def _vibe_deny(reason: str) -> int:
+    print(json.dumps({"decision": "deny", "reason": reason}))
+    return 0
+
+
+def _vibe_claude_call(envelope: object) -> tuple[str, dict[str, Any], str] | None:
+    """The Claude tool name, Vibe tool input and Claude-shaped payload for a checked Vibe call; None otherwise."""
+    if not isinstance(envelope, dict):
+        return None
+    tool = VIBE_TOOL_NAMES.get(envelope.get("tool_name"))
+    if tool is None:
+        return None
+    tool_input = envelope.get("tool_input")
+    tool_input = tool_input if isinstance(tool_input, dict) else {}
+    claude_input = (
+        tool_input if tool == "Bash" else {"file_path": tool_input.get("file_path")}
+    )
+    payload = json.dumps(
+        {
+            "hook_event_name": "PreToolUse",
+            "tool_name": tool,
+            "tool_input": claude_input,
+            "cwd": envelope.get("cwd"),
+            "session_id": envelope.get("session_id"),
+        }
+    )
+    return tool, tool_input, payload
+
+
+def _run_kept_route(claude_payload: str) -> tuple[int, str, str]:
+    """Run the kept PreToolUse route in-process; return its exit code, stdout and stderr."""
+    stdout, stderr = io.StringIO(), io.StringIO()
+    sys.stdin = io.StringIO(claude_payload)
+    with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+        try:
+            _route(action_for("PreToolUse", claude_payload), "claude-code")
+            code = 0
+        except SystemExit as stop:
+            code = (
+                stop.code if isinstance(stop.code, int) else int(stop.code is not None)
+            )
+    return code, stdout.getvalue().strip(), stderr.getvalue().strip()
+
+
+def _kept_reply(text: str) -> dict[str, Any] | None:
+    """The kept module's JSON reply: {} for no output, None when it is not a JSON object."""
+    if not text:
+        return {}
+    try:
+        reply = json.loads(text)
+    except json.JSONDecodeError:
+        return None
+    return reply if isinstance(reply, dict) else None
+
+
+def _kept_refusal(code: int, reply: dict[str, Any] | None, stderr: str) -> str | None:
+    """The reason to deny, or None when the kept module allowed the call. Anything unreadable denies."""
+    if reply is None:
+        return f"nWave guard returned an unreadable reply. {stderr}".strip()
+    output = reply.get("hookSpecificOutput") or {}
+    refused = (
+        reply.get("decision") == "block" or output.get("permissionDecision") == "deny"
+    )
+    if code == 0 and not refused:
+        return None
+    return (
+        reply.get("reason")
+        or output.get("permissionDecisionReason")
+        or f"nWave guard failed (exit {code}). Repair the Python runtime and rerun the installer. {stderr}".strip()
+    )
+
+
+def vibe_pre_tool_use(event: str, payload: str) -> int:
+    """Vibe pre_tool: run the kept PreToolUse route on a Claude-shaped envelope, answered in Vibe's shape.
+
+    Vibe sends tool_name (file_system.bash, file_system.write_file or file_system.edit) and tool_input, whose
+    file tools already carry file_path. This adapter does in Python what the pi and Amp guards do in TypeScript:
+    shell calls go to the kept module as Bash, file calls as Write or Edit with their file_path. A block, a
+    non-zero exit or an unreadable reply answers {"decision": "deny"}, so the guard fails closed; an attribution
+    updatedInput for Bash answers hook_specific_output.tool_input, which Vibe applies to the call. Any other tool
+    allows.
+    """
+    if event != "PreToolUse":
+        return 0
+    try:
+        envelope = json.loads(payload)
+    except json.JSONDecodeError:
+        return _vibe_deny("nWave guard could not read the Vibe hook payload.")
+    call = _vibe_claude_call(envelope)
+    if call is None:
+        return 0
+    tool, tool_input, claude_payload = call
+    code, stdout, stderr = _run_kept_route(claude_payload)
+    reply = _kept_reply(stdout)
+    refusal = _kept_refusal(code, reply, stderr)
+    if refusal is not None:
+        return _vibe_deny(refusal)
+    updated = (reply.get("hookSpecificOutput") or {}).get("updatedInput")
+    if tool == "Bash" and isinstance(updated, dict):
+        print(
+            json.dumps(
+                {"hook_specific_output": {"tool_input": {**tool_input, **updated}}}
+            )
+        )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> None:
     """Hook entry point: parse the kept registration's event and host, resolve
     the handler action, and run it in-process."""
@@ -743,6 +859,8 @@ def main(argv: list[str] | None = None) -> None:
     payload = sys.stdin.read()
     if args.host == "copilot":
         sys.exit(copilot_pre_tool_use(args.event, payload))
+    if args.host == "vibe":
+        sys.exit(vibe_pre_tool_use(args.event, payload))
     sys.stdin = io.StringIO(payload)
     host = "codex" if args.host == "codex" else "claude-code"
     _route(action_for(args.event, payload), host)

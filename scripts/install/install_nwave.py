@@ -236,6 +236,9 @@ try:
     from scripts.install.plugins.skills_plugin import SkillsPlugin
     from scripts.install.plugins.templates_plugin import TemplatesPlugin
     from scripts.install.plugins.utilities_plugin import UtilitiesPlugin
+    from scripts.install.plugins.vibe_agents_plugin import VibeAgentsPlugin
+    from scripts.install.plugins.vibe_guard_plugin import VibeGuardPlugin
+    from scripts.install.plugins.vibe_skills_plugin import VibeSkillsPlugin
     from scripts.install.preflight_checker import PreflightChecker
     from scripts.shared.agent_catalog import is_public_agent, load_public_agents
     from scripts.shared.install_paths import agents_home, codex_config_dir, env_or_none
@@ -305,6 +308,9 @@ except ImportError:
     from plugins.skills_plugin import SkillsPlugin
     from plugins.templates_plugin import TemplatesPlugin
     from plugins.utilities_plugin import UtilitiesPlugin
+    from plugins.vibe_agents_plugin import VibeAgentsPlugin
+    from plugins.vibe_guard_plugin import VibeGuardPlugin
+    from plugins.vibe_skills_plugin import VibeSkillsPlugin
     from preflight_checker import PreflightChecker
 
     import scripts.shared.install_paths as _install_paths
@@ -1721,6 +1727,7 @@ class NWaveInstaller:
         # `des` shim on PATH. Probe confirmed on 2026-10-11.
         if target_platforms and "devin" in target_platforms:
             registry.register(DevinSkillsPlugin())
+        _register_vibe_plugins(registry, target_platforms)
         registry.register(NwdesPlugin())
         # The nwexpress launcher is private development tooling, so only a development
         # install names it in the registry. Its priority (99 < 100) runs it before the
@@ -1762,6 +1769,32 @@ class NWaveInstaller:
             backup_needed="claude_code" in self.effective_target_platforms
             and claude_installed,
         )
+
+    def _dry_run_vibe(self, target_platforms: frozenset[str]) -> bool:
+        """Announce the Vibe dry-run plan and check the guard's preconditions; False when the guard refuses."""
+        if "vibe" not in target_platforms:
+            return True
+        from scripts.shared.install_paths import vibe_agents_dir, vibe_skills_dir
+
+        vibe_context = InstallContext(
+            claude_dir=self.claude_config_dir,
+            scripts_dir=self.project_root / "scripts" / "install",
+            templates_dir=self.framework_source / "templates",
+            logger=self.logger,
+            project_root=self.project_root,
+            framework_source=self.framework_source,
+            dev_mode=self.dev_mode,
+            dry_run=True,
+            target_platforms=set(target_platforms),
+        )
+        self.logger.info(
+            f"  🚨 [DRY RUN] Would install the public Vibe skills to {vibe_skills_dir()} "
+            f"and the role agents to {vibe_agents_dir()}"
+        )
+        guard_plan = VibeGuardPlugin().install(vibe_context)
+        if not guard_plan.success:
+            self.logger.error(guard_plan.message)
+        return guard_plan.success
 
     def install_framework(self) -> bool:
         """Install framework files using plugin-based orchestration.
@@ -1971,7 +2004,7 @@ class NWaveInstaller:
                     f"{devin_skills_dir()}"
                 )
 
-            return True
+            return self._dry_run_vibe(target_platforms)
 
         self.logger.info("")
         # Announce the Claude directory ONLY when Claude Code is a target.  A
@@ -2443,7 +2476,30 @@ _RELOAD_HOSTS: tuple[tuple[str, str, str], ...] = (
     ("cursor", "Cursor", areas_phrase("cursor")),
     ("copilot", "Copilot (terminal and VS Code)", areas_phrase("copilot")),
     ("devin", "Devin", areas_phrase("devin")),
+    ("vibe", "Mistral Vibe", f"{areas_phrase('vibe')} (the pre_tool guard plugin)"),
 )
+
+
+def _vibe_hint_lines(hosts: frozenset[str] | set[str]) -> list[str]:
+    """The restart hint for Vibe, when Vibe is a target."""
+    if "vibe" not in hosts:
+        return []
+    return [
+        "  💡 In Vibe, run a wave as /nw-<name>, such as /nw-buddy; roles run as nw-* subagents."
+    ]
+
+
+def _register_vibe_plugins(registry, target_platforms) -> None:
+    """Register the Vibe skills, agents and guard plugins when Vibe is a target.
+
+    Vibe reads the public skills (each one also a slash command) from <vibe home>/skills/, the role agents from
+    <vibe home>/agents/*.toml, and the guard's pre_tool hook from the nwave plugin folder.
+    """
+    if not target_platforms or "vibe" not in target_platforms:
+        return
+    registry.register(VibeSkillsPlugin())
+    registry.register(VibeAgentsPlugin())
+    registry.register(VibeGuardPlugin())
 
 
 def restart_hint_lines(target_platforms: set[str] | frozenset[str] | None) -> list[str]:
@@ -2478,6 +2534,7 @@ def restart_hint_lines(target_platforms: set[str] | frozenset[str] | None) -> li
             "  💡 In OMP, dispatch nw-* task agents via Task, or invoke /skill:nw-<name>."
         )
         lines.append(f"  ⚠️  {OMP_GUARD_CEILING}")
+    lines.extend(_vibe_hint_lines(hosts))
     if "pi" in hosts:
         lines.append("  ⚠️  Restart pi to load the nWave tool_call guard extension.")
         lines.append(
@@ -2563,6 +2620,11 @@ _HOST_PLATFORMS: tuple[tuple[str, str, str], ...] = (
     ),
     ("devin", "devin", areas_phrase("devin")),
     ("pi", "pi", f"{areas_phrase('pi')} (the nWave tool_call guard extension, pi.dev)"),
+    (
+        "vibe",
+        "vibe",
+        f"{areas_phrase('vibe')} (the nWave pre_tool guard plugin, Mistral Vibe)",
+    ),
 )
 _PLATFORM_CHOICES: tuple[tuple[str, frozenset[str] | None, str], ...] = (
     ("auto", None, "detect installed hosts; refuses when none is found"),

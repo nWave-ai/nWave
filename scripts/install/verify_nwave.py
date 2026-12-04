@@ -69,6 +69,9 @@ try:
     from scripts.install.plugins.codex_skills_plugin import CodexSkillsPlugin
     from scripts.install.plugins.devin_skills_plugin import DevinSkillsPlugin
     from scripts.install.plugins.nwave_hooks_plugin import HooksPlugin
+    from scripts.install.plugins.vibe_agents_plugin import VibeAgentsPlugin
+    from scripts.install.plugins.vibe_guard_plugin import VibeGuardPlugin
+    from scripts.install.plugins.vibe_skills_plugin import VibeSkillsPlugin
     from scripts.install.rich_console import RichLogger
 except ImportError:
     from context_detector import is_claude_code_context
@@ -83,10 +86,13 @@ except ImportError:
     from plugins.codex_skills_plugin import CodexSkillsPlugin
     from plugins.devin_skills_plugin import DevinSkillsPlugin
     from plugins.nwave_hooks_plugin import HooksPlugin
+    from plugins.vibe_agents_plugin import VibeAgentsPlugin
+    from plugins.vibe_guard_plugin import VibeGuardPlugin
+    from plugins.vibe_skills_plugin import VibeSkillsPlugin
     from rich_console import RichLogger
 
 
-_NATIVE_PLATFORMS = ("codex", "cursor", "devin")
+_NATIVE_PLATFORMS = ("codex", "cursor", "devin", "vibe")
 
 
 def _project_root() -> Path:
@@ -135,6 +141,10 @@ def verify_native_platform(
         results.append(HooksPlugin().verify(ctx))
     elif platform == "devin":
         results.append(DevinSkillsPlugin().verify(ctx))
+    elif platform == "vibe":
+        results.append(VibeSkillsPlugin().verify(ctx))
+        results.append(VibeAgentsPlugin().verify(ctx))
+        results.append(VibeGuardPlugin().verify(ctx))
     return results
 
 
@@ -182,7 +192,7 @@ def parse_args(args: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--platform",
-        choices=["claude-code", "codex", "cursor", "devin", "all"],
+        choices=["claude-code", "codex", "cursor", "devin", "vibe", "all"],
         default="claude-code",
         help=(
             "Platform to verify (default: claude-code). "
