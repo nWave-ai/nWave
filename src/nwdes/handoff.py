@@ -5265,8 +5265,9 @@ def lift_stored_citations(raw):
 
     4.5.0 kept a row's citation as one string, `path::name`, and read it by a cut at its first `::`: the
     text before is the file, and the rest, separators included, is the name. The same cut is made here in
-    memory, so the published bytes stay as they are and the verbs write the row in the current form. A row
-    that already holds test_path, or holds no separator, is left as it is.
+    memory, so the published bytes stay as they are and the verbs write the row in the current form. A
+    stored text with no separator cites the whole file: it is the test_path and the row holds no test. A
+    row that already holds test_path is left as it is.
     """
     if not isinstance(raw, Mapping) or raw.get("version") != 4:
         return raw
@@ -5293,13 +5294,13 @@ def _lift_citation(row):
         and disposition.get("kind") == "Tested"
         and "test_path" not in disposition
         and isinstance(disposition.get("test"), str)
-        and "::" in disposition["test"]
     ):
         return row
-    test_path, _, test = disposition["test"].partition("::")
-    return freeze(
-        {**row, "disposition": {**disposition, "test_path": test_path, "test": test}}
-    )
+    test_path, separator, test = disposition["test"].partition("::")
+    lifted = {**disposition, "test_path": test_path, "test": test}
+    if not separator:
+        del lifted["test"]
+    return freeze({**row, "disposition": lifted})
 
 
 def inspect_handoff(data: bytes):
