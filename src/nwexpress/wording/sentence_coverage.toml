@@ -1,0 +1,15 @@
+# The refusals of the sentence map: every request sentence mapped to promises or declared not testable (nwexpress
+# domain/sentence_coverage.py). The generator writes src/nwexpress/configuration/wording_sentence_coverage.py from this file;
+# edit this file, then run `python -m nwexpress.infrastructure.generate_wording` and commit both.
+
+[problem]
+not_sentence = "'{item}' does not open with a sentence id of the request"
+no_arrow = "{identifier}: write 'S1 => P1,P2' or 'S1 => not-testable: reason'"
+short_reason = "{identifier}: a not-testable reason is empty"
+empty_name = "{identifier}: promise ids are comma separated and none may be empty"
+unknown_promise = "{identifier}: unknown promise id(s) {detail}"
+
+[what]
+invalid = "the sentence map is invalid: {problems}"
+lacking = "request sentences lack a mapping: {sentences}"
+sentence = "{identifier} '{text}'"

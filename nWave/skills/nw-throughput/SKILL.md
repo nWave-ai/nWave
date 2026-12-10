@@ -74,7 +74,7 @@ wall time.
    class of a run with `--class`. A run started outside `nwave-ai tests run`
    is outside this order: the operator applies the same policy by hand.
 5. Minimize broad local runs. Do not rerun a broad scope locally once per
-   commit or per slice. Commit with the focused checks and batch related slices.
+   commit or per slice. Commit after the cheap checks; run the focused checks once per batch before integration, and batch related slices.
    The focused checks are the tests `nwave-ai tests select` lists over the
    change (dependency-affected tests, through any number of files, including
    the modules and scripts a test starts as a separate process), at the depth
@@ -116,6 +116,8 @@ wall time.
 
 ## Lane flow
 
+**Test gates by stage.** A commit runs only the cheap checks and no pytest. Before integration a lane passes its minimum gate once, through the account queue: each test folder it changed, run complete (`nwave-ai tests run --declaration .nwave/tests-declaration.json --class short -- uv run pytest <folder>`), and `tests/architecture`. The touched-file gate (`nwave-ai tests run --declaration .nwave/tests-declaration.json --class short -- python3 scripts/hooks/pytest_touched_files.py PATH ...`) adds the tests that reference the changed source; it refuses with an UNVERIFIED block when given no path, when any deferred or uncovered path is left unrun (even beside passing tests), or when its selection is above the ceiling, and it names each such path with the command or CI dispatch that runs it. Neither part waives the focused checks of rule 5 or the tests the reviewer selects under `nw-review`. Deferred e2e and polyglot tests, uncovered paths and one-hop indirect impact stay unverified until the batch's one broad run (rule 5) or a CI dispatch (`gh workflow run ci.yml --ref <branch>`) covers them. CI's full suite runs on pull requests and that dispatch; a push to master runs only the light set (quality, fast gates, architecture); e2e runs in `release.yml`.
+
 - **CI gates the push, not integration.** CI is an asynchronous pipeline over
   trunk snapshots: full-matrix CI before push stays required, and it gates only
   the push of trunk, never local integration of a lane. A red also present on
@@ -135,7 +137,7 @@ wall time.
   about 5 minutes against 30. Expected lead-time effect: mean lead time falls,
   because the short job leaves the queue first while the long job waits only
   that short time. Derived from the TLA+ model
-  docs/feature/delivery-flow-policy/design/FlowPolicy.tla (ReworkPreempts,
+  design-FlowPolicy.tla of feature delivery-flow-policy, read with `nwdes document read --kind feature --feature delivery-flow-policy --name design-FlowPolicy.tla` (ReworkPreempts,
   NoStarvation) and queueing assumptions, not observed performance. Rework
   never skips verification of the changed revision, the final whole-candidate
   review or source-blind EXAMINE.
@@ -155,6 +157,7 @@ wall time.
   the TLA+ model FlowPolicy.tla (BoundedSteps) and queueing assumptions, not
   observed performance. Returning a finding never skips verification of the revision
   it changes, the final whole-candidate review or source-blind EXAMINE.
+- **At the limit, the kind of finding decides who closes it.** A finding with a failing reproduction, or a static proof that names the project's written rule and the path that shows it, is substance: only the human removes it. A finding about the shape of the evidence, who ran it, or a selection above the local ceiling is closed by the root with a written class decision that says what it does not change. It never waives a required observation: a baseline or RED that was not observed stays a stated limit that only the human accepts, and the finding lists exactly which properties stay unobserved and why. Where its role text lets the reviewer run commands, "not judged for lack of execution" is not an answer; where it does not, the host supplies the run.
 - **Cycle targets stay targets.** The owner's 5 ± 2 minute rework target
   remains a target: it is never reported as met without an observed
   measurement, and no rule above lowers required assurance.
@@ -192,7 +195,7 @@ bounded ceiling without early stopping, clears ambient `PYTEST_ADDOPTS`
 selection filters, and prints the exact argv plus deferred and uncovered paths.
 Repository collection configuration still applies. It returns nonzero for
 failures, zero collection, an oversized scope, or a scope left incomplete by
-deferred/uncovered paths. The ordinary pre-commit command runs every selected runnable file
+deferred/uncovered paths. The lane gate runs every selected runnable file
 within the same bounded ceiling and reports every failure, not only the first. This example is not a
 cross-language requirement: another repository declares its own test command
 and dependency adapter, and
@@ -204,49 +207,17 @@ workflow.
 
 ## Disk ownership and retention
 
-Are build outputs multiplying with each lane or verification? Admit heavy local
-workloads by capacity, reuse read-only toolchains and environments, and give each
-writable build directory one owner. Keep reusable generated outputs in the
-principal repository and bind the isolated verifier to them; do not copy build
-trees or environments into every lane. Cooperative verification across linked
-lanes holds one repository-wide lease. Other native writers must be stopped by
-the caller before using those shared outputs.
+Scratch is written only in an ignored `.scratch` folder inside the lane (`<lane>/.scratch`) or its workspace (`<workspace>/.scratch`), never in a tracked path. `lane integrate` removes `.scratch/` with the lane once the project declares it in `lanes.disposable`; until then it refuses and removes nothing.
 
-- **Verification workspaces:** the host owns source isolation, environments,
-  outputs and cache invalidation. Reuse only explicitly owned generated outputs
-  whose native recipe supports it; never share mutable source, environments or
-  metadata by declaring them a cache.
-- **Native cache contract:** declared commands own dependency, toolchain, flags,
-  generated-input and timestamp invalidation. Execute checks, never replay cached
-  verdicts. Finish all writers; a daemon still writing is not quiescence.
-- **Freshness and evidence:** one owner per verification. The host runs each required
-  verification command once per candidate, retains source/oracle/support/argv/runtime
-  identities with actual output, and owns the live native observations; the root never
-  repeats them. The final reviewer owns selection and sufficiency of the touched-file
-  selected tests. It reuses a complete applicable native result (host, CI or the normal
-  commit hook) whose source, test, argv and runtime inputs are unchanged, citing its
-  original operator and run; it executes only missing or affected checks, once. Reuse
-  never waives a check. A changed input reverifies the affected behavior.
-  Preserve candidate-bound
-  evidence outside a mutable checkout before cleanup. nwdes stores no verification seals
-  and has no fresh/recorded verification mode.
-- **Retention and interruption:** establish quiescence and retain pending
-  evidence before removing owned workspaces. Never remove principal outputs or
-  external caches merely because an inherited environment names them. Prove
-  ownership rather than recognizing a familiar basename.
-- **Durable snapshots:** retain source and minimal evidence the named consumer
-  needs. A hash or Git commit cannot recover untracked evidence; retain its bytes
-  and verify every retained symlink target before removing a source checkout.
-- **Delivery lanes:** create feature lanes with `nwdes lane open` in the user's
-  project rather than temporary or cache directories. Preserve useful work in
-  inherited lanes before authorized cleanup; never move or discard it merely
-  to fit a new layout.
-- **Evidence boundary:** report measured allocation before/after and remaining
-  owned artifacts in existing delivery evidence. Distinguish source delivery,
-  preserved evidence and physical cleanup. EXAMINE may assess supplied public
-  disk/lifecycle observations when the Request promises those effects; it does
-  not inspect private paths or execute cleanup. Do not create a universal disk
-  quota, new manifest, automatic orchestrator or acceptance gate.
+Evidence is source in git, a receipt and a verdict. A binary, a cache, an export or a copy of a tree is never evidence and is never kept.
+
+A build directory has one owner. Build trees and environments are not copied into every lane: share the read-only toolchain and the one generated output. Cooperative verification across linked lanes holds one repository-wide lease; stop other native writers before they use shared outputs.
+
+Reuse a complete native result whose inputs are unchanged; run only the missing or affected checks, once.
+
+Nothing is removed while a process is still writing there. The one exception is bytes git cannot rebuild that a living consumer still needs; keep only those and name the consumer.
+
+Lanes live in the user's project, never in temporary or cache folders. There is no disk quota, manifest or gate for this; do not add one.
 
 ## Worktree lifecycle
 
@@ -297,7 +268,7 @@ and evidence copies. Preserve other owners' work; this is no machine-wide sweep.
   Report feature acceptance separately from residual completion and checkout
   removal. Use existing task context; no new ledger, document or runtime gate.
 
-Incident anchor: `docs/analysis/2026-09-26-worktree-reconciliation.md` — selected
+Incident anchor: `2026-09-26-worktree-reconciliation.md`, read with `nwdes document read --kind analysis --name 2026-09-26-worktree-reconciliation.md` — selected
 integration left mixed residual work; evidence copies had separate retention
 purposes. Feature closure alone did not reconcile those checkouts.
 

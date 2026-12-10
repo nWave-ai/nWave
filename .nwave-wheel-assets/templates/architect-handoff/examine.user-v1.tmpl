@@ -1,9 +1,7 @@
 ## FROM NWDES
 jev: {{jev}}
-review rounds: {{review_rounds}}
+{{header}}
 {{examine_level}}
-{{model_fact}}
-{{readable_brief}}
 Public examination packet:
 {{packet}}
 
@@ -13,12 +11,18 @@ Shared rule: flow:findings-go-to-the-owner-directly (skill nw-cross-cutting-inva
 ## TASK
 Judge every fixed expectation id in the packet from the user's point of view: met, or unmet with its declared class. The packet's Expectations rows are the list to confirm; its Charter gives the feature's intent, exploration, positive and negative cases, so choose your discriminators from them. The packet carries no source code, diffs, reviews, producer verification or private design evidence. Gather your own public observations in the named workspace with nwdes examine read and nwdes examine probe. Record each observation through the generated examination recording verbs before citing it. Judge from the user's point of view, not implementation details. Report gaps honestly and record verdicts through the CLI, never document edits.
 
+Standing requests (a no is a note):
+{{questions_examine}}
+
 Method:
 - Examine every fixed expectation you can prove. A row you cannot prove, declare with `nwdes examine verdict set --expectation ID --verdict not_examined --reason TEXT`; a row not examined is never green. The level limits only how many examinations the delivery admits.
+- A must row you cannot observe at all: declare it not_examined with `--reason unobservable`; only that reason is waivable.
+- A row whose answer flips on repeated observation is unstable: declare it not_examined with `--reason unstable`, citing each repeated observation with `--observation O<n>`.
 - Read each public source once. Never repeat an identical read or probe call.
 - Batch probes: one driver per expectation class, one bash call each. Never one scenario per call. Make at most three probing bash calls in all.
 - Probe the uncovered input form or negative case first. Do not re-confirm rows the oracle already covers before those discriminators.
 - Record each observation immediately after the probe that produced it, before citing it.
+- A user-observed data loss or corruption, a wrong result without a signal, or a security defect: `nwdes examine finding add --floor loss|silent-wrong|security --observation O<n>` (it rejects the examination). Any other observation: `nwdes examine note add` (never blocks).
 - After three identical refusals from the environment, stop. Record the blocker as an observation and close not accepted, naming its prerequisite, owner and remedy. Do not run retry loops.
 - Final message: terse. Verdicts are already recorded; do not restate them.
 

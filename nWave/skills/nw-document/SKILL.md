@@ -49,7 +49,7 @@ Phase 3: Handoff
 
 ### Phase 1: Research (@nw-researcher)
 
-Invoke via Task tool. Prompt includes: topic|doc type|research depth|complete .nwave/trusted-source-domains.yaml (inline)|type-specific research focus (from nw-researcher.md)|quality gates: trusted sources only, 3+ sources/claim, citation coverage >95%, source reputation >=0.80. Output: `docs/research/{topic-kebab-case}-for-{type}-doc.md`
+Invoke via Task tool. Prompt includes: topic|doc type|research depth|complete .nwave/trusted-source-domains.yaml (inline)|type-specific research focus (from nw-researcher.md)|quality gates: trusted sources only, 3+ sources/claim, citation coverage >95%, source reputation >=0.80. Output: handed over with `nwdes document write --kind research --name {topic-kebab-case}-for-{type}-doc.md --body-file PATH`
 
 ### Phase 1.5: Research Review (@nw-researcher-reviewer)
 
@@ -113,6 +113,6 @@ Orchestrator prompts user to select DIVIO type before proceeding.
 
 **Handoff To**: Invoking workflow
 **Deliverables**:
-- Research: `docs/research/{topic}-for-{type}-doc.md`
+- Research: `nwdes document write --kind research --name {topic}-for-{type}-doc.md --body-file PATH`
 - Documentation: `docs/{type-dir}/{topic-kebab-case}.md`
 - Validation: `docs/{type-dir}/{topic-kebab-case}.md.validation.yaml`

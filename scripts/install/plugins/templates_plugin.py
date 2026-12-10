@@ -12,6 +12,7 @@ templates included — is preserved (hard contract); a pre-record target is
 adopted with a warning instead of swept.
 """
 
+import hashlib
 import shutil
 from pathlib import Path
 
@@ -20,6 +21,10 @@ from scripts.install.plugins.base import (
     InstallationPlugin,
     InstallContext,
     PluginResult,
+)
+from scripts.install.plugins.template_drift import (
+    TemplateDrift,
+    compare_template_listings,
 )
 from scripts.shared.skill_distribution import (
     TEMPLATES_FAMILY_KEY,
@@ -30,6 +35,9 @@ from scripts.shared.skill_distribution import (
     unaccounted_names,
     write_family_record,
 )
+
+
+_REINSTALL = "uv run python -m nwave_ai.cli install --platform claude-code"
 
 
 class TemplatesPlugin(InstallationPlugin):
@@ -51,12 +59,7 @@ class TemplatesPlugin(InstallationPlugin):
         try:
             context.logger.info("  📦 Installing templates...")
 
-            # Determine source directory (prefer templates_dir from context)
-            templates_source = context.templates_dir
-
-            # Fallback to framework_source if templates_dir doesn't exist
-            if not templates_source.exists():
-                templates_source = context.framework_source / "templates"
+            templates_source = self._source_dir(context)
 
             if not templates_source.exists():
                 return PluginResult(
@@ -168,8 +171,47 @@ class TemplatesPlugin(InstallationPlugin):
                 installed_files.append(str(target))
         return installed_files
 
+    @staticmethod
+    def _source_dir(context: InstallContext) -> Path:
+        """The templates source: context.templates_dir, else framework_source/templates."""
+        if context.templates_dir.exists():
+            return context.templates_dir
+        return context.framework_source / "templates"
+
+    @staticmethod
+    def _listing(root: Path) -> dict[str, str]:
+        """Adapter read: relative POSIX path to SHA-256 digest of every file under root."""
+        return {
+            item.relative_to(root).as_posix(): hashlib.sha256(
+                item.read_bytes()
+            ).hexdigest()
+            for item in sorted(root.rglob("*"))
+            if item.is_file()
+        }
+
+    @staticmethod
+    def _refusal(drift: TemplateDrift, source: Path, target: Path) -> str:
+        """WHAT, WHY and HOW for one source file the installed copy lacks or differs in."""
+        if drift.reason == "missing":
+            what = f"WHAT: {drift.path} is missing from {target}."
+            why = (
+                f"WHY: the source tree {source} ships it, "
+                "so the installed templates are incomplete."
+            )
+        else:
+            what = f"WHAT: {drift.path} in {target} differs from {source}."
+            why = (
+                "WHY: the source and the installed copy hold different bytes, "
+                "so the installed file is stale or was edited."
+            )
+        return f"{what} {why} HOW: reinstall the templates: {_REINSTALL}"
+
     def verify(self, context: InstallContext) -> PluginResult:
-        """Verify templates were installed correctly.
+        """Prove the installed templates are the source tree, byte for byte.
+
+        Every source file, in every folder and of any extension, must exist in the
+        installed copy with identical bytes. Files the source does not ship belong to
+        the user and are kept.
 
         Args:
             context: InstallContext with shared installation utilities
@@ -180,37 +222,63 @@ class TemplatesPlugin(InstallationPlugin):
         try:
             context.logger.info("  🔎 Verifying templates...")
 
+            templates_source = self._source_dir(context)
             target_templates_dir = context.claude_dir / "templates"
 
-            # Check target directory exists
-            if not target_templates_dir.exists():
+            target_exists = target_templates_dir.exists()
+
+            if not templates_source.exists():
                 return PluginResult(
                     success=False,
                     plugin_name=self.name,
-                    message="Templates verification failed: target directory does not exist",
-                    errors=["Target directory not found"],
+                    message="Templates verification failed: source directory does not exist",
+                    errors=[
+                        f"WHAT: the templates source {templates_source} does not exist. "
+                        "WHY: the installed copy cannot be proven against a source that is absent. "
+                        f"HOW: restore the nWave source tree, then run: {_REINSTALL}"
+                    ],
                 )
 
-            # Check for template files (primary: .yaml, fallback: .md)
-            template_files = list(target_templates_dir.glob("*.yaml"))
-            if not template_files:
-                # Fallback check for .md files
-                template_files = list(target_templates_dir.glob("*.md"))
-
-            if not template_files:
+            source_listing = self._listing(templates_source)
+            if not source_listing:
                 return PluginResult(
                     success=False,
                     plugin_name=self.name,
-                    message="Templates verification failed: no template files found",
-                    errors=["No .yaml or .md files in target directory"],
+                    message="Templates verification failed: source tree holds no files",
+                    errors=[
+                        f"WHAT: {templates_source} holds no template files. "
+                        "WHY: nothing can be proven installed from an empty source. "
+                        f"HOW: restore the templates in the source tree, then run: {_REINSTALL}"
+                    ],
                 )
 
-            context.logger.info(f"  ✅ Verified {len(template_files)} template files")
+            installed_listing = (
+                self._listing(target_templates_dir) if target_exists else {}
+            )
+            drift = compare_template_listings(source_listing, installed_listing)
+            if drift:
+                summary = (
+                    "target directory does not exist"
+                    if not target_exists
+                    else f"{len(drift)} of {len(source_listing)} source files "
+                    "missing or different"
+                )
+                return PluginResult(
+                    success=False,
+                    plugin_name=self.name,
+                    message=f"Templates verification failed: {summary}",
+                    errors=[
+                        self._refusal(item, templates_source, target_templates_dir)
+                        for item in drift
+                    ],
+                )
+
+            context.logger.info(f"  ✅ Verified {len(source_listing)} template files")
 
             return PluginResult(
                 success=True,
                 plugin_name=self.name,
-                message=f"Templates verification passed ({len(template_files)} files)",
+                message=f"Templates verification passed ({len(source_listing)} files)",
             )
         except Exception as e:
             context.logger.error(f"  ❌ Failed to verify templates: {e}")

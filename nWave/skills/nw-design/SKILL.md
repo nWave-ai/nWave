@@ -256,14 +256,12 @@ Apply `design:simplest-design-that-delivers` in `nw-cross-cutting-invariants` th
     dependency/boundary/owner law the change can reach; it falsifies that law
     over the whole scope the law governs, including members added later and
     transitive paths the law covers, not incidental AST
-    or style. For each architecture law the slice can reach, declare an
-    architectural test or state why the law does not apply. The laws are the
+    or style. An architecture check is a fitness function, written as a rule (a structural linter such as ast-grep, or the language's own parser; never text matching or a fixed file list, see nw-test-design-mandates, Architecture laws). Keep the checks of each existing general law the slice can violate. A guard is needed when a costly boundary is not yet covered by the general laws (new, or existing and uncovered); the guard is a row in an existing general law, never a law file; if the general laws already cover the boundary, or no costly boundary is involved, no row is added
+    (nw-test-design-mandates, Architecture laws). The laws are the
     structure of the design as a whole: dependency direction between layers,
     effects confined to adapters, a pure core, port and adapter boundaries,
-    ownership of each fact, the exact public entry points, and the File layout
-    section of `nw-code-craftsmanship` (the file-system layout is one of these
-    laws, not the only one). The files the slice moves under a prefactoring
-    declaration are checked by that layout law.
+    the exact public entry points, and ownership of each fact. File layout is not an architecture law:
+    the File layout section of `nw-code-craftsmanship` governs where files live, and no architecture test pins it.
     A contract check applies when the parties can change apart —
     another owner, deployable or release schedule, or persisted/wire data
     outliving the producer's version. It runs the real producer output

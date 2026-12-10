@@ -55,6 +55,11 @@ A committed `.nwave/config.json` may declare, under `examine.public`, the paths 
 - The declared set extends the defaults: a declaration never removes a default path. The prose-only classification of a handoff keeps the defaults alone.
 - The declaration is refused with `InputUnreadable` naming `examine.public`, exit 1, when the configuration is not valid JSON or not a JSON object, the `examine` key is not an object, `examine` holds a key other than `public` or `level` (the examine level, which the level reader owns and this reader ignores), `examine.public` is present but not a non-empty JSON array, or an entry is not a string, is absolute, or has an empty, `.` or `..` segment. A configuration without an `examine` key, or with an `examine` object that has no `public`, declares no prose beyond the defaults.
 
+Two refusals protect the public set, both before any workspace exists, so neither counts an examination round. Each is run by a test in `tests/nwdes/acceptance/test_examine_public_set_refusals.py`.
+
+- `InputUnreadable: examine.public in .nwave/config.json is not committed`, exit 1: the working tree declares `examine.public` and HEAD's configuration does not (HEAD has no configuration file, or its configuration has no `examine.public`). The examiner reads committed files only, so the declaration would be ignored. Commit the file, then rebuild the examine prompt. A working tree whose `examine.public` differs from HEAD's when HEAD also declares it is not refused: HEAD's declaration decides, as before. A working-tree configuration that cannot be parsed counts as declaring nothing here; the readers of the project tier report its defect.
+- `InputUnreadable: no public file at HEAD for the examiner`, exit 1: the public projection holds no file, because HEAD commits nothing under the default roots and nothing a declared `examine.public` matches. Commit a Markdown file under one of the default roots, or declare the files the examiner may read. When the first refusal also applies, only it is printed: the second cannot be judged until the declaration is committed.
+
 Each example is run by a test in `tests/nwdes/acceptance/test_examine_public_prose_declaration.py`.
 
 ## Declaring public commands

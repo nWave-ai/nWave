@@ -267,6 +267,55 @@ This key is unrelated to `rigor.profile` above. `rigor.profile` is a fallback fo
 }
 ```
 
+#### `review.basis` (string, optional)
+
+Valid values: `required`, `optional`. Nothing declared means `required`; `optional` is the explicit opt-out. Read by the single-lane route only.
+
+With `required`, the verdict command of the single-lane route, run with `--outcome rejected`, is refused without `--basis`, and the refusal names the closed list. The list is `regression` (a case the base passes and the candidate fails), `acceptance-sentence` (a case that breaks a sentence of the request's acceptance), `new-loss` (the candidate loses or corrupts data the base kept) and `verification-invalid` (a defect that makes the required verification untrustworthy). A rejection gives one or more of these words with its red case. The words are stored on the verdict record; with `optional` a rejection without a basis is recorded as before.
+
+Precedence: the project file, then the global file. A word outside the two values, or a file that cannot be read, makes the command refuse with WHAT, WHY and HOW.
+
+**Example**:
+```json
+{
+  "review": { "basis": "required" }
+}
+```
+
+#### `review.class_decision` (string, optional)
+
+Valid values: `required`, `optional`. Nothing declared means `required`; `optional` is the explicit opt-out. Read by the single-lane route only.
+
+With `required`, once the rejected rounds of a delivery reach `review.max_rounds`, the packet command of the single-lane route for a NEW candidate is refused without `--class-decision TEXT` (at least 30 characters): the class of the finding that keeps returning and what makes the next instance impossible by construction, or the decision to split the goal. The decision is printed on the packet for the reviewer. A configuration file that cannot be read does not add a refusal: the command prints a warning on stderr and no decision is required.
+
+Precedence: the project file, then the global file.
+
+**Example**:
+```json
+{
+  "review": { "max_rounds": 2, "class_decision": "required" }
+}
+```
+
+---
+
+### `request` (object, optional)
+
+#### `request.domains` (string, optional)
+
+Valid values: `required`, `optional`. Nothing declared means `required`; `optional` is the explicit opt-out. Read by the single-lane route only.
+
+With `required`, the request command of the single-lane route refuses an acceptance sentence that holds an open quantifier (`every`, `all`, `each`, `any`, `never`, `always`, `none`, `whole`) unless the sentence names its domain as `[domain: ...]`. Only the acceptance section is judged, under the request's own sentence numbers.
+
+Precedence: the project file, then the global file.
+
+**Example**:
+```json
+{
+  "request": { "domains": "required" }
+}
+```
+
 ---
 
 ### `documentation` (object)

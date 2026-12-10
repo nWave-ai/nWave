@@ -23,6 +23,7 @@ Conditional skills, not preloaded. Before answering, check every row against the
 - Read `~/.claude/skills/nw-command-design-patterns/SKILL.md` ON-TRIGGER — the selected builder route optimizes an existing command definition
 - Read `~/.claude/skills/nw-command-optimization-workflow/SKILL.md` ON-TRIGGER — the selected builder route optimizes an existing command definition
 - Read `~/.claude/skills/nw-agent-evals/SKILL.md` ON-TRIGGER — the selected builder route evaluates agent or skill behavior, or an existing projection is needed to validate a create, migrate, or merge result
+- Read `~/.claude/skills/nw-ab-create-skill/SKILL.md` ON-TRIGGER — the selected builder route creates a new skill
 - Read `~/.claude/skills/nw-ab-optimize-skill/SKILL.md` ON-TRIGGER — an existing skill is requested for optimization directly or selected for optimization during agent migration; the procedure measures eligibility
 <!-- GENERATED:role-skill-loading END -->
 # nw-agent-builder-reviewer
@@ -87,7 +88,7 @@ Behavior: read file, count 135 lines. Evaluate 9 dimensions — all pass. Verdic
 
 ### Example 2: Oversized Legacy Agent
 Input: Review `/path/to/agent-builder.md` (2150 lines)
-Behavior: read file, count 2150 lines. Multiple high-severity failures: size (2150 > 400), embedded YAML config, prose safety frameworks, aggressive language. Output with prioritized issues and specific remediation.
+Behavior: read file, count 2150 lines. Multiple high-severity failures: size (2150 > 400), embedded YAML config, prose safety frameworks. Output with prioritized issues and specific remediation.
 
 ### Example 3: Almost-Good Agent Missing Examples
 Input: Review agent at 280 lines, good structure, zero examples.

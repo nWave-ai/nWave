@@ -1689,13 +1689,17 @@ def _handle_model(args: list[str]) -> int:
     return 0
 
 
-_RIGOR_USAGE = (
-    "Usage: nwave-ai rigor [--show] [--yes] [--models keep | --model-set "
-    "GROUP_OR_ROLE=PROVIDER/MODEL ...] [--review-rounds 1-5|current] "
-    "[--examine-level quick|standard|extended|current] "
-    "[--documents yes|no|keep [--document-language LANG]] "
-    "[--hosts HOST[,HOST...]|none|keep]"
-)
+def _rigor_usage(limits):
+    """The usage line of the rigor command; the review range and the level names come from the catalog."""
+    return (
+        "Usage: nwave-ai rigor [--show] [--yes] [--models keep | --model-set "
+        "GROUP_OR_ROLE=PROVIDER/MODEL ...] "
+        f"[--review-rounds {limits.review.span_text()}|current] "
+        f"[--examine-level {limits.examine.pipe_text()}|current] "
+        "[--examine-sizes S,M,L] [--review-slice-sizes S,M,L] "
+        "[--documents yes|no|keep [--document-language LANG]] "
+        "[--hosts HOST[,HOST...]|none|keep]"
+    )
 
 
 def _rigor_agents_home() -> Path:
@@ -1800,11 +1804,21 @@ def _handle_rigor(args: list[str]) -> int:
     import os
 
     from nwave_ai.platform import rigor_core, rigor_hosts
+    from nwcore.adapters.rigor.limits_catalog import LimitsCatalog
+    from nwcore.result.outcome import Refused
+
+    loaded = LimitsCatalog.read()
+    if isinstance(loaded, Refused):
+        defect = loaded.defects[0]
+        return _rigor_print_refusal(
+            rigor_core.Refusal(defect.what, defect.why, defect.how)
+        )
+    limits = loaded.value
 
     parsed_options = rigor_core.parse_options(tuple(args))
     if isinstance(parsed_options, Failure):
         what = parsed_options.error.render()
-        print(f"{what}\n{_RIGOR_USAGE}", file=sys.stderr)
+        print(f"{what}\n{_rigor_usage(limits)}", file=sys.stderr)
         return 2
     options = parsed_options.unwrap()
     show = options.show
@@ -1814,6 +1828,22 @@ def _handle_rigor(args: list[str]) -> int:
     documents = options.documents
     document_language = options.document_language
     hosts = options.hosts
+    examine_sizes_answer: tuple[str, ...] | None = None
+    if options.examine_sizes is not None:
+        parsed_sizes = rigor_core.parse_size_option(
+            options.examine_sizes, "--examine-sizes", "examine.sizes"
+        )
+        if isinstance(parsed_sizes, Failure):
+            return _rigor_print_refusal(parsed_sizes.error)
+        examine_sizes_answer = parsed_sizes.unwrap()
+    slice_sizes_answer: tuple[str, ...] | None = None
+    if options.review_slice_sizes is not None:
+        parsed_slice_sizes = rigor_core.parse_size_option(
+            options.review_slice_sizes, "--review-slice-sizes", "review.slice_sizes"
+        )
+        if isinstance(parsed_slice_sizes, Failure):
+            return _rigor_print_refusal(parsed_slice_sizes.error)
+        slice_sizes_answer = parsed_slice_sizes.unwrap()
 
     repo_root = Path.cwd()
     project_path = repo_root / ".nwave" / "config.json"
@@ -1832,9 +1862,19 @@ def _handle_rigor(args: list[str]) -> int:
     published = _rigor_published_roles()
     published_tools = {name: entry["tools"] for name, entry in published.items()}
 
-    examine_resolved = rigor_core.resolved_examine_level(repo_tier, global_tier)
+    examine_resolved = rigor_core.resolved_examine_level(
+        repo_tier, global_tier, limits.examine
+    )
     if isinstance(examine_resolved, Failure):
         return _rigor_print_refusal(examine_resolved.error)
+    sizes_resolved = rigor_core.resolved_size_lists(repo_tier)
+    if show and isinstance(sizes_resolved, Failure):
+        return _rigor_print_refusal(sizes_resolved.error)
+    size_pairs = (
+        sizes_resolved.unwrap()
+        if isinstance(sizes_resolved, Success)
+        else rigor_core.built_in_size_pairs()
+    )
     effective = rigor_core.EffectiveScope(
         roles=tuple(
             (
@@ -1848,9 +1888,13 @@ def _handle_rigor(args: list[str]) -> int:
             )
             for role in sorted(published_tools)
         ),
-        review_rounds=rigor_core.resolved_review_rounds(repo_tier, global_tier),
+        review_rounds=rigor_core.resolved_review_rounds(
+            repo_tier, global_tier, limits.review
+        ),
         documents=rigor_core.resolved_documents(repo_tier, global_tier),
         examine_level=examine_resolved.unwrap(),
+        examine_sizes=size_pairs[0],
+        review_slice_sizes=size_pairs[1],
     )
 
     if show:
@@ -1883,7 +1927,9 @@ def _handle_rigor(args: list[str]) -> int:
     rounds_value: int | str | None = None
     if review_rounds is not None:
         effective_rounds, _ = effective.review_rounds
-        parsed_rounds = rigor_core.parse_review_rounds(review_rounds, effective_rounds)
+        parsed_rounds = rigor_core.parse_review_rounds(
+            review_rounds, effective_rounds, limits.review
+        )
         if isinstance(parsed_rounds, Failure):
             return _rigor_print_refusal(parsed_rounds.error)
         rounds_value = (
@@ -1897,15 +1943,17 @@ def _handle_rigor(args: list[str]) -> int:
 
     examine_answer: str | None = None
     if options.examine_level is not None:
-        parsed_examine = rigor_core.parse_examine_level(options.examine_level)
+        parsed_examine = rigor_core.parse_examine_level(
+            options.examine_level, limits.examine
+        )
         if isinstance(parsed_examine, Failure):
             refusal = parsed_examine.error
             return _rigor_print_refusal(
                 rigor_core.Refusal(
                     refusal.what,
                     refusal.why,
-                    "run the command again with --examine-level quick, standard or "
-                    "extended. Use current to write nothing.",
+                    f"run the command again with --examine-level {limits.examine.or_text()}. "
+                    "Use current to write nothing.",
                 )
             )
         examine_answer = parsed_examine.unwrap()
@@ -1999,7 +2047,7 @@ def _handle_rigor(args: list[str]) -> int:
 
             def show_question(option: str) -> str:
                 block, prompt = rigor_core.question(
-                    option, known_hosts, language_in_effect
+                    option, known_hosts, language_in_effect, limits
                 )
                 for line in block:
                     print(line)
@@ -2029,7 +2077,9 @@ def _handle_rigor(args: list[str]) -> int:
                 def parse_rounds(text: str) -> Any:
                     if text in {"", "current"}:
                         return Success("current")
-                    parsed_round = rigor_core.parse_review_rounds(text, current_rounds)
+                    parsed_round = rigor_core.parse_review_rounds(
+                        text, current_rounds, limits.review
+                    )
                     if isinstance(parsed_round, Failure):
                         return parsed_round
                     return Success(parsed_round.unwrap())
@@ -2042,7 +2092,9 @@ def _handle_rigor(args: list[str]) -> int:
                 prompt = show_question("--examine-level")
                 examine_answer = ask_until_valid(
                     prompt,
-                    lambda text: rigor_core.parse_examine_level(text or "current"),
+                    lambda text: rigor_core.parse_examine_level(
+                        text or "current", limits.examine
+                    ),
                 )
                 if examine_answer is None:
                     return remaining_from("--examine-level")
@@ -2083,6 +2135,8 @@ def _handle_rigor(args: list[str]) -> int:
         document_language=document_language,
         hosts=answers_hosts,
         examine_level=examine_answer,
+        examine_sizes=examine_sizes_answer,
+        review_slice_sizes=slice_sizes_answer,
         confirmed=yes,
     )
     validated = rigor_core.validate_answers(answers, published_tools)
@@ -2185,10 +2239,11 @@ def _handle_rigor(args: list[str]) -> int:
                 f"  review rounds: {answers.review_rounds} "
                 f"(was {rounds}, {rounds_source})"
             )
-    previous_name, previous_source = effective.examine_level
-    for line in rigor_core.summary_examine_lines(
-        answers.examine_level, previous_name, previous_source
-    ):
+    chosen_name = answers.examine_level
+    chosen_level = (
+        None if chosen_name in (None, "current") else limits.examine.named(chosen_name)
+    )
+    for line in rigor_core.summary_examine_lines(chosen_level, effective.examine_level):
         print(line)
     brief_before, brief_source = effective.documents
     previous_documents = (
@@ -2807,9 +2862,9 @@ def main() -> int:
 
         return handle_outcomes(sys.argv[2:])
     elif command == "tests":
-        from nwave_ai.testrun.cli import main as tests_main
+        from nwave_ai.testrun.start import run as run_tests
 
-        return tests_main(sys.argv[2:])
+        return run_tests(sys.argv[2:])
     elif command == "plugin":
         return _handle_plugin(sys.argv[2:])
     elif command == "model":

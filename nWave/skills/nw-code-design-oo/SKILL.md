@@ -79,7 +79,7 @@ Adapters, DTOs at port boundaries, read models, config and ORM mappings are exem
 
 ## 7. Architectural and contract tests
 
-1. For each dependency, boundary or ownership law the change can reach, add or keep an architectural test; else state why the law does not apply. It checks the law over everything the law governs (modules added later, transitive paths), never a fixed file list or style.
+1. An architecture check is a fitness function, written as a rule (a structural linter such as ast-grep, or the language's own parser; never text matching or a fixed file list, see nw-test-design-mandates, Architecture laws). Keep the checks of each existing general law the change can violate. A guard is needed when a costly boundary is not yet covered by the general laws (new, or existing and uncovered); the guard is a row in an existing general law, never a law file (nw-test-design-mandates, Architecture laws). If the general laws already cover the boundary, or no costly boundary is involved, no row is added. The law is checked over everything it governs (modules added later, transitive paths), never a fixed file list or style.
 2. For each shared contract whose parties can change apart (other owner, deployable, release schedule, or persisted/wire data outliving the producer), add or keep a contract test; else state why not. It feeds real producer output through the real consumer; no mock echo, no hand-written producer record.
 3. Add no contract test for callers in one deployable that change in the same commit, unless persisted or wire data outlives the producer version.
 4. Run these tests under a verification command the repository declares. Leave existing ones present and unweakened.

@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 ## Research Output Template
 
-Use for all research documents in `docs/research/`.
+Use for all research documents handed over with `nwdes document write --kind research --name NAME --body-file PATH`.
 
 ```markdown
 # Research: {Topic}
@@ -59,7 +59,7 @@ Reputation: High: {count} ({%}) | Medium-high: {count} ({%}) | Avg: {0.0-1.0}
 [1] {Author}. "{Title}". {Publication}. {Date}. {URL}. Accessed {YYYY-MM-DD}.
 
 ## Research Metadata
-Duration: {X min} | Examined: {count} | Cited: {count} | Cross-refs: {count} | Confidence: High {%}, Medium {%}, Low {%} | Output: docs/research/{filename}
+Duration: {X min} | Examined: {count} | Cited: {count} | Cross-refs: {count} | Confidence: High {%}, Medium {%}, Low {%} | Output: `nwdes document write --kind research --name {filename} --body-file PATH`
 ```
 
 ## Skill Distillation Workflow
@@ -67,7 +67,7 @@ Duration: {X min} | Examined: {count} | Cited: {count} | Cross-refs: {count} | C
 When creating a skill (via `*create-skill` or `skill_for` specified):
 
 ### Phase 1: Research
-Execute comprehensive research, create full doc in `docs/research/{category}/{topic}-comprehensive-research.md`, complete quality gates.
+Execute comprehensive research, hand the full doc over with `nwdes document write --kind research --name {category}-{topic}-comprehensive-research.md --body-file PATH`, complete quality gates.
 
 ### Phase 2: Distillation
 1. Read comprehensive research

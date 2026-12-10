@@ -25,6 +25,8 @@ implementation and observation. If the consumer cannot proceed, return its
 specific missing semantic question and counterexample to the owning author
 before expanding the affected design or solution. This does not create a
 mandatory sequence, controller, or mini-cycle for internal technical fragments.
+A missing event or wrong aggregate boundary found in DISTILL or DELIVER goes to
+`nw-ddd-architect` as a Changed Model note for the design record.
 
 Role recording verbs and supported invocations: `nw-role-invocation` (never a
 generic persona). The architect records design values; the acceptance designer

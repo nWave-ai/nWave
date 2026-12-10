@@ -5,24 +5,27 @@ terminal, environment) stays in the shell (``nwave_ai.cli``). Errors are
 returned values in ``nwave_ai.platform.result``.
 
 Owned invariants (design record):
-- INV1 resolution: project over global over built-in for every value.
+- INV1 resolution: project over global over the catalog default for every value.
 - INV2 validation completes before any write plan is composed.
 - INV3 the mutate function touches only rigor-owned keys.
-- INV5 the review-round default has exactly one definition (this constant).
+- INV5 the review limits and the examine levels are read from the catalog; none is bound here.
 """
 
 from __future__ import annotations
 
 import textwrap
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from nwave_ai.platform.result import Failure, Success
 
 
-#: The single definition of the built-in review-round default (S27, INV5).
-DEFAULT_REVIEW_ROUNDS = 2
-REVIEW_ROUNDS_RANGE = (1, 5)
+if TYPE_CHECKING:
+    from nwcore.domain.rigor.examine_limit import ExamineLimit
+    from nwcore.domain.rigor.limits import Limits
+    from nwcore.domain.rigor.review_limit import ReviewLimit
+    from nwcore.examine.examine_level import ExamineLevel
+
 
 #: The Git sentence about the project file; the repository's .gitignore decides it.
 PROJECT_FILE_GIT_LINE = (
@@ -39,29 +42,6 @@ TEXT_WIDTH = 78
 QUESTION_COUNT = 6
 
 GROUPS = ("producers", "reviewers", "executors")
-
-
-@dataclass(frozen=True)
-class ExamineLevel:
-    """One examine level: its name and the repair rounds it grants, and nothing else."""
-
-    name: str
-    repair_rounds: int
-
-    @property
-    def examinations(self) -> int:
-        return 1 + self.repair_rounds
-
-
-#: The examine levels a person chooses. nwdes keeps its own copy in
-#: src/nwdes/contracts.py; a parity test pins the two copies equal.
-EXAMINE_LEVELS = (
-    ExamineLevel("quick", 0),
-    ExamineLevel("standard", 1),
-    ExamineLevel("extended", 2),
-)
-DEFAULT_EXAMINE_LEVEL = "standard"
-EXAMINE_LEVEL_NAMES = tuple(level.name for level in EXAMINE_LEVELS)
 
 
 @dataclass(frozen=True)
@@ -84,6 +64,12 @@ class RigorAnswers:
     hosts: str | None  # None = unanswered; "keep"|"none"|comma list
     confirmed: bool  # --yes or the interactive confirmation
     examine_level: str | None = None  # None = not answered; "current" = keep
+    examine_sizes: tuple[str, ...] | None = (
+        None  # None = not answered; the list the person gave
+    )
+    review_slice_sizes: tuple[str, ...] | None = (
+        None  # None = not answered; the list the person gave
+    )
 
 
 @dataclass(frozen=True)
@@ -110,7 +96,9 @@ class EffectiveScope:
     roles: tuple[tuple[str, tuple[str, str]], ...]
     review_rounds: tuple[int, str]
     documents: tuple[dict[str, Any], str]
-    examine_level: tuple[str, str] = (DEFAULT_EXAMINE_LEVEL, "built-in default")
+    examine_level: tuple[ExamineLevel, str]
+    examine_sizes: tuple[tuple[str, ...], str]
+    review_slice_sizes: tuple[tuple[str, ...], str]
 
 
 @dataclass(frozen=True)
@@ -180,26 +168,27 @@ def parse_model_set(
     )
 
 
-def _rounds_refusal(token: str) -> Refusal:
+def _rounds_refusal(token: str, review: ReviewLimit) -> Refusal:
     return Refusal(
-        f"{token!r} is not valid for review rounds. Valid answers are 1, 2, 3, 4, 5 "
-        "and current.",
-        "A count is a limit; a number outside 1 to 5 has no meaning.",
-        "Supply a whole number from 1 to 5, or current to keep the value in effect.",
+        f"{token!r} is not valid for review rounds. Valid answers are "
+        f"{review.numbers_text()} and current.",
+        f"A count is a limit; a number outside {review.range_text()} has no meaning.",
+        f"Supply a whole number from {review.range_text()}, or current to keep the value in effect.",
     )
 
 
-def parse_review_rounds(token: str, effective: int) -> Success[int] | Failure[Refusal]:
-    """A whole number from 1 to 5, or ``current`` for the value in effect."""
+def parse_review_rounds(
+    token: str, effective: int, review: ReviewLimit
+) -> Success[int] | Failure[Refusal]:
+    """A whole number in the catalog's review range, or ``current`` for the value in effect."""
     if token == "current":
         return Success(effective)
     try:
         value = int(token)
     except ValueError:
-        return Failure(_rounds_refusal(token))
-    low, high = REVIEW_ROUNDS_RANGE
-    if not low <= value <= high:
-        return Failure(_rounds_refusal(token))
+        return Failure(_rounds_refusal(token, review))
+    if not review.accepts(value):
+        return Failure(_rounds_refusal(token, review))
     return Success(value)
 
 
@@ -264,9 +253,8 @@ def closed_terminal_refusal(remaining: tuple[str, ...]) -> Refusal:
     )
 
 
-def not_covered_here(name: str) -> str:
-    """What the level in effect leaves out: the repair rounds beyond its own, from its table row."""
-    level = level_named(name)
+def not_covered_here(level: ExamineLevel) -> str:
+    """What the level in effect leaves out: the repair rounds beyond its own, from its catalog row."""
     if level.repair_rounds == 0:
         return "any repair round"
     plural = "" if level.repair_rounds == 1 else "s"
@@ -274,23 +262,24 @@ def not_covered_here(name: str) -> str:
 
 
 def summary_examine_lines(
-    chosen: str | None, previous_name: str, previous_source: str
+    chosen: ExamineLevel | None, previous: tuple[ExamineLevel, str]
 ) -> tuple[str, ...]:
     """The examine level rows of the final summary: value, source, what it gives and misses.
 
-    ``chosen`` None or ``current`` keeps the level in effect, and the rows say so.
+    ``chosen`` None keeps the level in effect, and the rows say so.
     """
-    changed = chosen not in (None, "current")
-    name = chosen if changed else previous_name
+    previous_level, previous_source = previous
+    changed = chosen is not None
+    level = chosen if chosen is not None else previous_level
     if changed:
-        head = f"  examine level: {name} (was {previous_name}, {previous_source})"
+        head = f"  examine level: {level.name} (was {previous_level.name}, {previous_source})"
     else:
-        head = f"  examine level: keep ({previous_name}, {previous_source})"
+        head = f"  examine level: keep ({previous_level.name}, {previous_source})"
     return (
         *_wrapped(head, subsequent="    "),
-        *_wrapped(f"gives: {describe_examine_level(name)}", "    ", "      "),
+        *_wrapped(f"gives: {level.describe()}", "    ", "      "),
         *_wrapped(
-            f"not covered: {not_covered_here(name)}, {NOT_COVERED_ANYWHERE}",
+            f"not covered: {not_covered_here(level)}, {NOT_COVERED_ANYWHERE}",
             "    ",
             "      ",
         ),
@@ -347,7 +336,7 @@ def question_block(number: int, name: str, words: QuestionWords) -> tuple[str, .
 
 
 def question(
-    option: str, known_hosts: tuple[str, ...], current_language: str
+    option: str, known_hosts: tuple[str, ...], current_language: str, limits: Limits
 ) -> tuple[tuple[str, ...], str]:
     """The block and the answer line of the question an option stands for."""
     if option == "--models":
@@ -380,20 +369,19 @@ def question(
                     "Each round is one check by a reviewer who is not the author.",
                     why="few rounds can leave defects unseen; many rounds can find new "
                     "things and never stop.",
-                    answers="a whole number from 1 to 5, or current. Each round costs one "
+                    answers=f"a whole number from {limits.review.range_text()}, or current. Each round costs one "
                     "reviewer run. When a finding is still open at the limit, the work "
                     "stops and the finding goes to its owner. Reaching the limit is never "
                     "an approval.",
-                    default=f"{DEFAULT_REVIEW_ROUNDS}, the built-in default.",
+                    default=f"{limits.review.default}, the built-in default.",
                     later="--show prints the rounds with their source.",
                 ),
             ),
-            "Answer (1-5 or current; Enter = keep): ",
+            f"Answer ({limits.review.span_text()} or current; Enter = keep): ",
         )
     if option == "--examine-level":
         levels = tuple(
-            f"  {level.name}: {describe_examine_level(level.name)}."
-            for level in EXAMINE_LEVELS
+            f"  {level.name}: {level.describe()}." for level in limits.examine.levels
         )
         return (
             question_block(
@@ -402,17 +390,17 @@ def question(
                 QuestionWords(
                     what="EXAMINE: practical check by an examiner who has not seen the code.",
                     why="it finds what automatic tests miss.",
-                    answers="quick, standard, extended or current.",
+                    answers=f"{limits.examine.choices_text()}.",
                     details=(
                         *levels,
                         "A longer level is not safer. Repairs used up: NOT EXAMINED, "
                         "never a pass.",
                     ),
-                    default=f"{DEFAULT_EXAMINE_LEVEL}: balances cost and risk.",
+                    default=f"{limits.examine.default}: balances cost and risk.",
                     later="--show prints the level with its source.",
                 ),
             ),
-            "Answer (quick, standard, extended or current; Enter = keep): ",
+            f"Answer ({limits.examine.choices_text()}; Enter = keep): ",
         )
     if option == "--documents":
         return (
@@ -550,16 +538,22 @@ def validate_answers(
 
 
 def resolved_review_rounds(
-    repo_tier: dict[str, Any], global_tier: dict[str, Any]
+    repo_tier: dict[str, Any], global_tier: dict[str, Any], review: ReviewLimit
 ) -> tuple[int, str]:
-    """INV1: project over global over the built-in default, with its source."""
-    review = repo_tier.get("review") if isinstance(repo_tier, dict) else None
-    if isinstance(review, dict) and isinstance(review.get("max_rounds"), int):
-        return review["max_rounds"], "project"
-    review = global_tier.get("review") if isinstance(global_tier, dict) else None
-    if isinstance(review, dict) and isinstance(review.get("max_rounds"), int):
-        return review["max_rounds"], "global"
-    return DEFAULT_REVIEW_ROUNDS, "built-in default"
+    """INV1: project over global over the catalog default, with its source."""
+    review_section = repo_tier.get("review") if isinstance(repo_tier, dict) else None
+    if isinstance(review_section, dict) and isinstance(
+        review_section.get("max_rounds"), int
+    ):
+        return review_section["max_rounds"], "project"
+    review_section = (
+        global_tier.get("review") if isinstance(global_tier, dict) else None
+    )
+    if isinstance(review_section, dict) and isinstance(
+        review_section.get("max_rounds"), int
+    ):
+        return review_section["max_rounds"], "global"
+    return review.default, "built-in default"
 
 
 def resolved_documents(
@@ -598,77 +592,69 @@ def resolved_role_model(
     return "none declared in project or global", "built-in default"
 
 
-def examine_level_line(name: str, source: str) -> str:
-    """The examine line the bundle prints: pinned as parity text by tests/nwdes.
-
-    The rigor surfaces print the same level as separate rows; this string is the
-    shared description, so a change to the level table shows in both packages.
-    """
-    return f"examine level: {name} ({source}) - {describe_examine_level(name)}"
-
-
-def level_named(name: str) -> ExamineLevel:
-    """The level a validated name stands for; any other name is a programming error."""
-    for level in EXAMINE_LEVELS:
-        if level.name == name:
-            return level
-    raise ValueError(f"not an examine level: {name!r}")
-
-
-def describe_examine_level(name: str) -> str:
-    """The examinations and repair rounds a level grants: the text every surface prints."""
-    level = level_named(name)
-    examinations = f"{level.examinations} examination" + (
-        "" if level.examinations == 1 else "s"
-    )
-    if level.repair_rounds == 0:
-        repairs = "no repair round"
-    else:
-        repairs = f"{level.repair_rounds} repair round" + (
-            "" if level.repair_rounds == 1 else "s"
-        )
-    return f"{examinations}, {repairs}"
+def _declared_level(
+    tier: dict[str, Any], source: str, examine: ExamineLimit
+) -> Success[str | None] | Failure[Refusal]:
+    """The level one tier declares, None when it declares none; a declared non-level refuses."""
+    examine_section = tier.get("examine") if isinstance(tier, dict) else None
+    if examine_section is None:
+        return Success(None)
+    if not isinstance(examine_section, dict):
+        return Failure(_examine_refusal(source, examine_section, examine))
+    if "level" not in examine_section:
+        return Success(None)
+    level = examine_section["level"]
+    if isinstance(level, str) and examine.named(level) is not None:
+        return Success(level)
+    return Failure(_examine_refusal(source, level, examine))
 
 
-def parse_examine_level(token: str) -> Success[str] | Failure[Refusal]:
-    """A level name, or current for the level in effect; every other text is refused."""
-    if token == "current" or token in EXAMINE_LEVEL_NAMES:
+def parse_examine_level(
+    token: str, examine: ExamineLimit
+) -> Success[str] | Failure[Refusal]:
+    """A level name the catalog holds, or current for the level in effect; every other text is refused."""
+    if token == "current" or examine.named(token) is not None:
         return Success(token)
     return Failure(
         Refusal(
-            f"examine level {token!r} is not valid. Valid values are quick, "
-            "standard, extended and current.",
-            "Only three levels exist; each fixes how many examinations a delivery admits.",
-            "Supply quick, standard or extended, or current to keep the level in effect.",
+            f"examine level {token!r} is not valid. Valid values are "
+            f"{examine.and_current_text()}.",
+            f"Only {examine.count_word()} levels exist; each fixes how many examinations a delivery admits.",
+            f"Supply {examine.or_text()}, or current to keep the level in effect.",
         )
     )
 
 
-def _examine_refusal(source: str, value: object) -> Refusal:
+def _examine_refusal(source: str, value: object, examine: ExamineLimit) -> Refusal:
     return Refusal(
         f"examine.level in the {source} file is {value!r}, which is not a level name.",
-        "Only quick, standard and extended are levels; each fixes how many examinations a delivery admits.",
-        "Set examine.level to quick, standard or extended in that file, or remove it.",
+        f"Only {examine.and_text()} are levels; each fixes how many examinations a delivery admits.",
+        f"Set examine.level to {examine.or_text()} in that file, or remove it.",
     )
 
 
 def resolved_examine_level(
-    repo_tier: dict[str, Any], global_tier: dict[str, Any]
-) -> Success[tuple[str, str]] | Failure[Refusal]:
-    """INV1, INV2: project over global over the built-in default; a non-level refuses."""
-    for tier, source in ((repo_tier, "project"), (global_tier, "global")):
-        examine = tier.get("examine") if isinstance(tier, dict) else None
-        if examine is None:
-            continue
-        if not isinstance(examine, dict):
-            return Failure(_examine_refusal(source, examine))
-        if "level" not in examine:
-            continue
-        level = examine["level"]
-        if isinstance(level, str) and level in EXAMINE_LEVEL_NAMES:
-            return Success((level, source))
-        return Failure(_examine_refusal(source, level))
-    return Success((DEFAULT_EXAMINE_LEVEL, "built-in default"))
+    repo_tier: dict[str, Any], global_tier: dict[str, Any], examine: ExamineLimit
+) -> Success[tuple[ExamineLevel, str]] | Failure[Refusal]:
+    """INV1, INV2: project over global over the catalog default; a non-level refuses.
+
+    A tier that declares a valid level decides before the next tier is read, so a
+    project level is never checked against the global file, as before.
+    """
+    repository = _declared_level(repo_tier, "project", examine)
+    if isinstance(repository, Failure):
+        return repository
+    if repository.unwrap() is not None:
+        name, source = examine.resolve(repository.unwrap(), None)
+    else:
+        global_level = _declared_level(global_tier, "global", examine)
+        if isinstance(global_level, Failure):
+            return global_level
+        name, source = examine.resolve(None, global_level.unwrap())
+    level = examine.named(name)
+    if level is None:
+        raise ValueError(f"resolved examine level is not in the catalog: {name!r}")
+    return Success((level, source))
 
 
 def show_lines(effective: EffectiveScope) -> list[str]:
@@ -680,14 +666,18 @@ def show_lines(effective: EffectiveScope) -> list[str]:
         lines.append(f"role {role}: {pair} ({source})")
     rounds, source = effective.review_rounds
     lines.append(f"review rounds: {rounds} ({source})")
-    name, source = effective.examine_level
-    lines.append(f"examine level: {name} ({source})")
-    lines += _wrapped(f"gives: {describe_examine_level(name)}", "  ", "    ")
+    level, source = effective.examine_level
+    lines.append(f"examine level: {level.name} ({source})")
+    lines += _wrapped(f"gives: {level.describe()}", "  ", "    ")
     lines += _wrapped(
-        f"not covered at this level: {not_covered_here(name)}", "  ", "    "
+        f"not covered at this level: {not_covered_here(level)}", "  ", "    "
     )
     lines.append(f"  not covered at any level: {NOT_COVERED_ANYWHERE}")
     lines.append(f"  {NEVER_GREEN}")
+    sizes, source = effective.examine_sizes
+    lines.append(f"examine sizes: {', '.join(sizes)} ({source})")
+    sizes, source = effective.review_slice_sizes
+    lines.append(f"review slice sizes: {', '.join(sizes)} ({source})")
     brief, source = effective.documents
     if brief.get("enabled"):
         lines.append(f"documents: yes, language {brief.get('language')} ({source})")
@@ -711,6 +701,14 @@ def rigor_mutate(document: dict[str, Any], plan: dict[str, Any]) -> None:
     if plan["review_rounds"] is not None:
         document["review"] = _with_owned(
             document.get("review"), {"max_rounds": plan["review_rounds"]}
+        )
+    if plan["review_slice_sizes"] is not None:
+        document["review"] = _with_owned(
+            document.get("review"), {"slice_sizes": list(plan["review_slice_sizes"])}
+        )
+    if plan["examine_sizes"] is not None:
+        document["examine"] = _with_owned(
+            document.get("examine"), {"sizes": list(plan["examine_sizes"])}
         )
     if plan["examine_level"] is not None:
         document["examine"] = _with_owned(
@@ -775,6 +773,8 @@ def write_plan(answers: RigorAnswers, published: dict[str, str]) -> dict[str, An
     return {
         "review_rounds": review_rounds,
         "examine_level": examine_level,
+        "examine_sizes": answers.examine_sizes,
+        "review_slice_sizes": answers.review_slice_sizes,
         "documents_enabled": documents_enabled,
         "documents_language": documents_language,
         "role_pairs": role_pairs,
@@ -794,6 +794,8 @@ class Options:
     document_language: str | None
     hosts: str | None
     examine_level: str | None
+    examine_sizes: str | None
+    review_slice_sizes: str | None
 
 
 def parse_options(argv: tuple[str, ...]) -> Success[Options] | Failure[Refusal]:
@@ -806,6 +808,8 @@ def parse_options(argv: tuple[str, ...]) -> Success[Options] | Failure[Refusal]:
     document_language: str | None = None
     hosts: str | None = None
     examine_level: str | None = None
+    examine_sizes: str | None = None
+    review_slice_sizes: str | None = None
     index = 0
     while index < len(argv):
         option = argv[index]
@@ -824,6 +828,8 @@ def parse_options(argv: tuple[str, ...]) -> Success[Options] | Failure[Refusal]:
             "--document-language",
             "--hosts",
             "--examine-level",
+            "--examine-sizes",
+            "--review-slice-sizes",
             "--models",
         }:
             if index + 1 >= len(argv):
@@ -846,6 +852,10 @@ def parse_options(argv: tuple[str, ...]) -> Success[Options] | Failure[Refusal]:
                 continue
             elif option == "--examine-level" and examine_level is None:
                 examine_level = value
+            elif option == "--examine-sizes" and examine_sizes is None:
+                examine_sizes = value
+            elif option == "--review-slice-sizes" and review_slice_sizes is None:
+                review_slice_sizes = value
             elif option == "--review-rounds" and review_rounds is None:
                 review_rounds = value
             elif option == "--documents" and documents is None:
@@ -883,5 +893,102 @@ def parse_options(argv: tuple[str, ...]) -> Success[Options] | Failure[Refusal]:
             document_language=document_language,
             hosts=hosts,
             examine_level=examine_level,
+            examine_sizes=examine_sizes,
+            review_slice_sizes=review_slice_sizes,
         )
     )
+
+
+SIZE_OPTION_HOW = (
+    "run the command again with {option} listing S, M, L, each once, for example {option} M,L; "
+    "leave the option out to keep the value in effect"
+)
+SIZE_KEY_WHY = (
+    "{key} decides which steps of a delivery are examined or reviewed per slice; "
+    "a list the rule cannot read would decide nothing"
+)
+
+
+def parse_size_option(
+    token: str, option: str, key: str
+) -> Success[tuple[str, ...]] | Failure[Refusal]:
+    """The sizes a size option names, in the order written. The nwcore size check decides them; this shell only splits the token."""
+    from nwcore.domain.configuration.checks.sizes import size_list
+    from nwcore.result.outcome import Refused as CoreRefused
+
+    outcome = size_list(tuple(token.split(",")))
+    if isinstance(outcome, CoreRefused):
+        defect = outcome.defects[0]
+        return Failure(
+            Refusal(
+                f"{option} names no valid size list: {defect.why}",
+                SIZE_KEY_WHY.format(key=key),
+                SIZE_OPTION_HOW.format(option=option),
+            )
+        )
+    return Success(outcome.value)
+
+
+def resolved_size_list(
+    repo_tier: dict[str, Any],
+    section: str,
+    name: str,
+    default: tuple[str, ...],
+) -> Success[tuple[tuple[str, ...], str]] | Failure[Refusal]:
+    """The list the project declares under section.name, or the built-in default: a declared list the check refuses is refused."""
+    from nwcore.domain.configuration.checks.sizes import size_list
+    from nwcore.result.outcome import Refused as CoreRefused
+
+    owner = repo_tier.get(section)
+    declared = owner.get(name) if isinstance(owner, dict) else None
+    if declared is None:
+        return Success((default, "built-in default"))
+    outcome = size_list(declared)
+    if isinstance(outcome, CoreRefused):
+        defect = outcome.defects[0]
+        return Failure(
+            Refusal(
+                f"{section}.{name} in the project file is {declared!r}, which is not a valid size list: {defect.why}",
+                SIZE_KEY_WHY.format(key=f"{section}.{name}"),
+                f"set {section}.{name} in .nwave/config.json to a list of S, M, L, each once, or remove it to use the built-in default",
+            )
+        )
+    return Success((outcome.value, "project"))
+
+
+def built_in_size_pairs() -> tuple[
+    tuple[tuple[str, ...], str], tuple[tuple[str, ...], str]
+]:
+    """The two size lists as the catalog holds them, each with the source built-in default."""
+    from nwcore.domain.configuration.common_keys import (
+        EXAMINE_SIZES_DEFAULT,
+        REVIEW_SLICE_SIZES_DEFAULT,
+    )
+
+    return (
+        (EXAMINE_SIZES_DEFAULT, "built-in default"),
+        (REVIEW_SLICE_SIZES_DEFAULT, "built-in default"),
+    )
+
+
+def resolved_size_lists(
+    repo_tier: dict[str, Any],
+) -> (
+    Success[tuple[tuple[tuple[str, ...], str], tuple[tuple[str, ...], str]]]
+    | Failure[Refusal]
+):
+    """The two size lists the project declares, each with its source; a declared list the check refuses is refused."""
+    from nwcore.domain.configuration.common_keys import (
+        EXAMINE_SIZES_DEFAULT,
+        REVIEW_SLICE_SIZES_DEFAULT,
+    )
+
+    examine = resolved_size_list(repo_tier, "examine", "sizes", EXAMINE_SIZES_DEFAULT)
+    if isinstance(examine, Failure):
+        return examine
+    slices = resolved_size_list(
+        repo_tier, "review", "slice_sizes", REVIEW_SLICE_SIZES_DEFAULT
+    )
+    if isinstance(slices, Failure):
+        return slices
+    return Success((examine.unwrap(), slices.unwrap()))

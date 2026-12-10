@@ -34,7 +34,7 @@ Execute \*research on {topic} [--skill-for={agent-name}].
 **Configuration:**
 - research_depth: detailed # overview/detailed/comprehensive/deep-dive
 - source_preferences: ["academic", "official", "technical_docs"]
-- output_directory: docs/research/
+- hand_over: `nwdes document write --kind research --name NAME --body-file PATH`
 - skill_for: {agent-name} # Optional: distilled skill for specified agent
 - skill_output_directory: ~/.claude/nWave/skills/{agent-name}/
 
@@ -55,7 +55,7 @@ If the agent is interrupted or runs out of turns, the output file contains all w
 **Research:**
 - [ ] All sources from trusted source domains from prompt context
 - [ ] Cross-reference performed (3+ sources per major claim ideal, 2 acceptable, 1 authoritative minimum)
-- [ ] Research file created in docs/research/
+- [ ] Research file handed over with `nwdes document write --kind research --name NAME --body-file PATH`
 - [ ] Citation coverage > 95%
 - [ ] Average source reputation >= 0.80
 
@@ -86,7 +86,7 @@ Nova researches event sourcing from trusted sources, cross-references 3+ sources
 ## Expected Outputs
 
 ```
-docs/research/{category}/{topic}-comprehensive-research.md
+nwdes document write --kind research --name {category}-{topic}-comprehensive-research.md --body-file PATH
 ~/.claude/nWave/skills/{agent}/{topic}-methodology.md    (if --skill-for)
 ```
 

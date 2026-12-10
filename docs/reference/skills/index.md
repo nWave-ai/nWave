@@ -12,6 +12,10 @@
 
 - [nw-ab-create-agent](nw-ab-create-agent.md) — PROCEDURE — create a NEW agent via the 5-phase workflow (ANALYZE→DESIGN→CREATE→VALIDATE→REFINE). Trigger: build a new AI agent. Composes nw-ab-validate-spec.
 
+## nw-ab-create-skill
+
+- [nw-ab-create-skill](nw-ab-create-skill.md) — PROCEDURE — create one new skill. Use when a new SKILL.md must be written: checks overlap with existing skills, writes evaluations and a no-skill baseline first, then the minimal skill with a third-person what-and-when description, one-level references, and proof that it beats the baseline.
+
 ## nw-ab-critique-dimensions
 
 - [nw-ab-critique-dimensions](nw-ab-critique-dimensions.md) — Review dimensions for validating agent quality - template compliance, safety, testing, and priority validation
@@ -30,7 +34,7 @@
 
 ## nw-ab-migrate-monolith
 
-- [nw-ab-migrate-monolith](nw-ab-migrate-monolith.md) — PROCEDURE — migrate one legacy monolithic agent to a lean core plus routed skills. Trigger: an existing agent has measured size, embedded-configuration, duplication, aggressive-language, or multi-responsibility debt. Composes agent validation and requested skill optimization.
+- [nw-ab-migrate-monolith](nw-ab-migrate-monolith.md) — PROCEDURE — migrate one legacy monolithic agent to a lean core plus routed skills. Trigger: an existing agent has measured size, embedded-configuration, duplication, or multi-responsibility debt. Composes agent validation and requested skill optimization.
 
 ## nw-ab-optimize-command
 
@@ -38,7 +42,7 @@
 
 ## nw-ab-optimize-skill
 
-- [nw-ab-optimize-skill](nw-ab-optimize-skill.md) — PROCEDURE — optimize one requested existing skill. Measures multi-trigger, duplication, and resident-context debt before editing; preserves its name as the lean core and behavioral projections.
+- [nw-ab-optimize-skill](nw-ab-optimize-skill.md) — PROCEDURE — optimize and review one requested existing skill. Revises it against the current builder standards (description, freedom, examples, references, evaluations) and measures multi-trigger, duplication, and resident-context debt before editing; preserves its name as the lean core and behavioral projections.
 
 ## nw-ab-validate-spec
 
@@ -318,7 +322,7 @@
 
 ## nw-forge
 
-- [nw-forge](nw-forge.md) — Backward-compatible router for creating agents, validating existing agents, migrating existing agent monoliths, or optimizing one existing skill.
+- [nw-forge](nw-forge.md) — Backward-compatible router for creating agents, creating skills, validating existing agents, migrating existing agent monoliths, or optimizing one existing skill.
 
 ## nw-formal-verification-tlaplus
 
@@ -654,7 +658,7 @@
 
 ## nw-swarm
 
-- [nw-swarm](nw-swarm.md) — How a root LLM runs several nwdes lanes in parallel with one lane orchestrator per lane, on any host. Load when more than one feature or lane is open or about to be.
+- [nw-swarm](nw-swarm.md) — How a root LLM runs several lanes in parallel, nwdes lanes with one lane orchestrator each or nwexpress lanes with one executor each, on any host. Load when more than one feature or lane is open or about to be.
 
 ## nw-taste-evaluation
 

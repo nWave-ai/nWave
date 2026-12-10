@@ -1,0 +1,2 @@
+class DuplicateKey(ValueError):
+    pass

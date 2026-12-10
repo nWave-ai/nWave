@@ -26,15 +26,14 @@ skills:
 Core definition: ~150 lines (role, 5 divergent principles, 4-phase workflow, 4 critical rules, 3 examples). Domain knowledge extracted to the `nw-deployment-strategies` skill (rollback planning, ~200 lines). Total always-loaded: ~150 lines. With skill: ~350 lines.
 
 ### Example 2: Bad Monolithic Agent
-2,400-line spec with embedded YAML config, 17 commands, 7-layer enterprise security framework, aggressive language.
+2,400-line spec with embedded YAML config, 17 commands, 7-layer enterprise security framework.
 
 Action: Apply migration path:
 1. Extract YAML config -> frontmatter (5 lines)
 2. Remove 5 "production frameworks" duplicating platform features (~400 lines saved)
 3. Remove default behavior specifications (~500 lines saved)
 4. Extract domain knowledge to 2-3 Skills (~800 lines moved)
-5. Replace aggressive language with direct statements
-6. Result: ~250 line core + 3 Skills
+5. Result: ~250 line core + 3 Skills
 
 ### Example 3: Skill Extraction Decision
 Agent at 380 lines — within 400-line target. Extract Skills?

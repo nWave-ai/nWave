@@ -257,7 +257,6 @@ Then follow your Skill Loading Strategy table for phase-specific skills.
 | Embedded workflow steps | Command becomes 500+ lines | Move to agent definition |
 | Duplicated agent knowledge | Same content in command and agent | Remove from command |
 | Procedural overload | Step-by-step for capable agents | Declare goal + constraints |
-| Aggressive language | Overtriggering in Opus 4.6 | Direct statements |
 | Example overload | 50+ lines of examples | 2-4 canonical examples |
 | Missing SKILL_LOADING | Sub-agent operates without domain knowledge | Add reminder in Task prompt |
 | JSON state examples | 200+ lines of format examples | Show actual format, 3 examples max |

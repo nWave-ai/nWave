@@ -9,6 +9,7 @@ Use for DESIGN wave domain modeling. Discovers bounded contexts, designs aggrega
 
 ## Commands
 
+- [`/nw-deliver`](../commands/index.md)
 - [`/nw-design`](../commands/index.md)
 
 ## Preloaded skills

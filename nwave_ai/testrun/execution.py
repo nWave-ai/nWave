@@ -65,6 +65,8 @@ class RunRequest:
     queue: Path
     environment: Mapping[str, str]
     capture_output: bool = False
+    # Asked while the command runs; a refusal it returns stops the command (see orphan_guard.run).
+    watch: Callable[[], Refusal | None] | None = None
 
 
 @dataclass(frozen=True)
@@ -284,6 +286,7 @@ def _await(
 
 # What a run says, whatever the cause, when nothing would stop its command.
 _UNWATCHED = "if the process of this run is killed, its command keeps running"
+_UNCAPPED = "NOTE: the RAM cap of this run is not enforced: the command runs without a supervisor"
 
 
 def _not_started(program: str, reason: str) -> _Ended:
@@ -303,7 +306,9 @@ def _supervised(
         notify(f"NOTE: this platform has no process groups: {_UNWATCHED}")
         return None
     try:
-        result = orphan_guard.run(request.argv, request.time_limit_seconds, **streams)
+        result = orphan_guard.run(
+            request.argv, request.time_limit_seconds, request.watch, **streams
+        )
     except OSError as error:
         reason = error.strerror or error
         notify(
@@ -322,6 +327,14 @@ def _supervised(
             how="run the command again",
         )
         return _Ended(INDETERMINATE, None, 0.0, None, problem)
+    if result.breach is not None:
+        return _Ended(
+            INDETERMINATE,
+            None,
+            result.seconds,
+            _peak_kb(result.max_rss),
+            result.breach,
+        )
     if result.stopped:
         return _Ended(TIMED_OUT, None, result.seconds, _peak_kb(result.max_rss))
     exit_code = os.waitstatus_to_exitcode(result.status)
@@ -363,7 +376,11 @@ def _run_command(
             "stdout": sink,
             "stderr": subprocess.STDOUT if request.capture_output else None,
         }
-        ended = _supervised(request, streams, notify) or _direct(request, streams)
+        ended = _supervised(request, streams, notify)
+        if ended is None:
+            if request.watch is not None:
+                notify(_UNCAPPED)
+            ended = _direct(request, streams)
         if sink is None:
             return ended
         sink.seek(0)

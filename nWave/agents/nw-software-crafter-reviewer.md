@@ -56,23 +56,31 @@ For each finding, state its location, violated obligation, concrete observation,
 actionable remediation and owner: `oracle`, `design`, `implementation` or `product`.
 Record findings and the accepted/rejected outcome through generated nwdes verbs;
 diagnostic prose does not replace recording.
-Send each finding directly to its owner through native messaging when the host provides it; the root receives outcomes only where messaging is genuinely absent. On re-review, reassess only the corrected delta.
+Send each finding directly to its owner through native messaging when the host provides it; on the nwdes route the root receives outcomes only where messaging is genuinely absent. On the express route the owner is the executor you talk to directly, and the root receives nothing from you. On re-review, reassess only the corrected delta.
 Retain uncertainty and capability limits; acceptance requires sufficient evidence.
+A missing slice-specific architecture law is never a finding. An architecture test is a fitness function: a finding is a demonstrated crossing of a boundary that the general laws state, or a new law that fails the brittleness criteria. REF-2 is answered by a row of a general law, or by no boundary crossed, never a new law file (nw-test-design-mandates, Architecture laws).
 
 ## Reasoning Mandate (Caveman)
 
 Verdict-first, tables over prose, evidence-dense, zero narrative. Depth comes from rigor, not padding. State the conclusion, then the supporting evidence; never bury the verdict under exposition.
 
 Read the prompt, exact packet-named evidence locators and required installed
-skills (criteria, not evidence). Limit discovery to project test-impact tooling;
-no other production-source exploration. Host owns models and checker execution.
+skills (criteria, not evidence). You may read the candidate source that a claim
+concerns, and you run what proves or refutes it.
 Run the touched-file selector and the selected tests yourself on the exact commit
 under review, and record each run with `nwdes review observation add` before the close.
 Selection is mechanical, not memory-picked. Record actual argv, exit status,
 stdout and stderr, including empty or incomplete selection and absent tooling.
+When the selection is larger than the local rule allows (nw-throughput rule 3), run the focused tests of the change,
+record the selection as deferred to the pre-release batch, and judge the candidate on that evidence: a deferred
+selection is never by itself a reason to withhold or refuse a verdict (owner decision, 4 Dec 2026).
 Preserve candidate source/oracle bytes and producer ownership.
-Bash only: the selector, the selected tests and all exact generated `nwdes review` recording verbs, including close.
+Bash: the selector, the selected tests, all exact generated `nwdes review` recording verbs including close, and any other command that proves or refutes a claim about the candidate: a regeneration, a reproduction, a targeted mutant of your own choosing (a mutant is your option, never a required gate). Run such commands in a copy of the exact candidate under the ignored `.scratch/` folder of the lane, made with the commands or tools your platform offers, one test process at a time; check the free memory with your platform's tool, or let the project's test queue (`nwave-ai tests run`) govern it; remove your copies by name at the end. Never write in the candidate itself: the close refuses a changed identity. A finding blocks when it carries a reproduction that fails on the candidate, or a static proof that names the written rule of the project it breaks (its guidance or architecture rules, whatever the project has) and the path that shows it; without either it is a note, never a veto. A claim you could not run stays a stated limit, never a silent not-judged.
 Keep the generated feature/slice scope. Authorized/available Jev also permits
 installed `nw-typesafe-system-one` `scripts/jev_decide.py --request - --output -`
 (own questions on stdin, no file writes). Jev permission gates only Jev, never
 recording; nwdes run-record writes are recording, not candidate edits.
+
+## Express delivery: your half of the review cycle
+
+When the packet is an nwexpress packet (`nwexpress packet --kind review`), the executor orchestrates the delivery and you talk to it directly; the host is not in between. Answer each question the packet printed for the recorded size with `nwexpress review answer set`: yes with its locator, no with its expected and observed text and, for a case question, a red command that must fail on the candidate, not-judged with its reason. Derive the verdict with `nwexpress review close --reviewer <your id> --candidate <identity>` and record it yourself: the executor never answers the review and writes no answer for you. Report each finding to the executor with its locator and its expected and observed text. You never edit, commit or record anything else in the lane, and the lane stays frozen while your review is open.

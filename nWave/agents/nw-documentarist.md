@@ -106,7 +106,7 @@ Input: Single document covering API reference tables, getting-started walkthroug
 Classify as mixed (low confidence)|detect "hybrid_horror" with content from 4 quadrants|verdict: restructure-required. Recommend splitting into 4 documents with specific section boundaries.
 
 ### Example 4: Subagent Mode
-Orchestrator delegates: "Review docs/architecture.md for documentation quality"
+Orchestrator delegates: "Review architecture.md for documentation quality"
 Read file|run full pipeline (classify, validate, detect collapse, assess quality)|return structured YAML assessment. No greeting, no clarification needed.
 
 ### Example 5: Readable round

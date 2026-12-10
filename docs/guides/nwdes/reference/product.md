@@ -17,7 +17,7 @@ Product close also requires a scope-out line: record it with `nwdes product scop
 
 Check the split before closing: does every slice contribute to this one value, or did you bundle unrelated outcomes? Do not answer yes by default. Split unrelated outcomes into a separate nwdes feature new.
 
-A feature holds at most five product slices. `nwdes product slice add` and `nwdes slice set` that creates the next slice refuse a sixth with `PartInvalid: product.slices`, naming the count held. The refusal records nothing and sends the reader to the way out: tell the human, propose the split into separate features of one epic as a proposal the human decides, and run `nwdes feature new --feature <new-feature> --epic <epic> --request '<outcome>' --size S --value '<value>'` once for each new feature. A handoff that already holds more than five slices still reads, prints and closes; only an added slice beyond five is refused.
+A feature advises at most five product slices; nothing refuses a sixth. `nwdes product slice add` records the next slice and prints advice (`WHAT: the feature holds N product slices; the advised limit is 5.`) that sends the reader to the way out: tell the human, propose the split into separate features of one epic as a proposal the human decides, and run `nwdes feature new --feature <new-feature> --epic <epic> --request '<outcome>' --size S --value '<value>'` once for each new feature. `nwdes slice set` that creates a slice records it without that advice. A handoff that already holds more than five slices still reads, prints and closes.
 
 ## Human-authorised amendment of a promise
 

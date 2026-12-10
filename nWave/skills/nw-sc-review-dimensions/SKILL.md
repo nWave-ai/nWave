@@ -65,7 +65,7 @@ Severity: CRITICAL.
 
 Pattern: a test exceeds the default budgets in a feature without a granted derogation, or exceeds its feature's derogation, or adapter fault injection exists in a feature without a granted derogation (`test:feedback-loop-budget` in `nw-cross-cutting-invariants`). Fault injection a granted derogation covers, including one the user elected to run in the default suite, is not a finding.
 
-Detection: Measure every test in the diff with native per-test timing over at least nine sequential runs and judge it on the median, two or more runs over the budget on the same test also being a finding | Compare against the design's budgets and the feature's derogation ADR, if the design cites one | Check each formal law has a fast executable projection in the default suite.
+Detection: Read the per-test durations the recorded green run already holds; re-measure (nine runs, median) only a test within twice the budget; a test that clearly exceeds the budget in the recorded run is a finding on that evidence | Compare against the design's budgets and the feature's derogation ADR, if the design cites one | Check each formal law has a fast executable projection in the default suite.
 
 Severity: CRITICAL when no granted derogation covers the overrun; reviewers never grant one.
 
@@ -216,7 +216,7 @@ findings; one defect does not hide another. The acceptance designer owns oracle
 corrections. Preserve candidate source/oracle bytes and artifact ownership.
 Host owns models and checker execution.
 The final reviewer owns selection and sufficiency of the touched-file selected tests.
-It reuses a complete applicable native result (host, CI or the normal commit hook)
+It reuses a complete applicable native result (host or CI)
 whose source, test, argv and runtime inputs are unchanged, citing its original operator
 and run; it executes only missing or affected checks, once. Reuse never waives a check.
 Each run it executes is recorded with `nwdes review observation add` before it closes the review.
@@ -250,7 +250,7 @@ Leave the assessed artifact unchanged and return plain findings.
 ---
 
 ## Review Iteration Rules
-- Iteration 1: comprehensive review with all critique dimensions
-- Iteration 2 (if needed): verify critical/high issues resolved, check for new issues
+- Iteration 1: comprehensive review with all critique dimensions; each finding names its class and lists every instance found (`nw-review`, Convergence)
+- Iteration 2 (if needed): verifies only the delta; a new finding in iteration 2 is admissible only when the correction caused it, when it is a new instance of a class named in iteration 1, or when it is on the danger floor (`nw-review`, Convergence); anything else found later is a note for the owner
 - Max iterations: the review-round limit the role bundle prints (nwdes prompt)
 - Escalation: if a finding is still open at the limit, a finding still open at the limit returns to its owner and is reported open; the limit is never an approval, and goes to the human facilitator

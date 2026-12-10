@@ -45,6 +45,17 @@ def _single_quoted(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
+def _refusal(defect: str) -> str:
+    """The refusal of a command file that cannot become the skill: what failed, why it matters, how to repair it."""
+    source = f"nWave/{_TASK_RELATIVE.as_posix()}"
+    return (
+        f"WHAT: the command file {source} {defect}. "
+        f"WHY: the {EXPRESS_SKILL_NAME} skill takes its name, description and body from that one file, "
+        "so nothing is installed until it is whole. "
+        f"HOW: restore {source} (in a checkout: git checkout -- {source}), then run the installer again."
+    )
+
+
 def render_express_command_skill(task_text: str) -> str:
     """Render the command-skill text from the task file text (pure).
 
@@ -54,15 +65,15 @@ def render_express_command_skill(task_text: str) -> str:
     without frontmatter is a broken tree: refuse with a reason.
     """
     if not task_text.startswith("---"):
-        raise ValueError("dynamic task file has no frontmatter")
+        raise ValueError(_refusal("has no frontmatter"))
     end = task_text.find("\n---", 3)
     if end == -1:
-        raise ValueError("dynamic task file frontmatter is unterminated")
+        raise ValueError(_refusal("has an unterminated frontmatter"))
     head = task_text[:end]
     body = task_text[end + 4 :]
     description = _frontmatter_value(head, "description")
     if not description:
-        raise ValueError("dynamic task file frontmatter has no description")
+        raise ValueError(_refusal("has no description in its frontmatter"))
     argument_hint = _frontmatter_value(head, "argument-hint")
     lines = [
         "---",

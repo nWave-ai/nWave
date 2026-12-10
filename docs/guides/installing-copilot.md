@@ -88,6 +88,7 @@ and the session below is the only receipt for a wave.
 | distill | `nw-distill` | `nWave/skills` |
 | diverge | `nw-diverge` | `nWave/skills` |
 | document | `nw-document` | `nWave/skills` |
+| express | `nw-express` | the installer, rendered from `nWave/tasks/nw/express.md` |
 | forge | `nw-forge` | `nWave/skills` |
 | hotspot | `nw-hotspot` | `nWave/skills` |
 | mikado | `nw-mikado` | `nWave/skills` |

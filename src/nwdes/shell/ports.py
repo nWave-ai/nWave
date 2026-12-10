@@ -3,9 +3,11 @@
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
-from nwdes.contracts import Built, Defect, Refused
-from nwdes.destinations import ConfigurationTier
-from nwdes.documents import AdrEntry, OutputSet
+from nwcore.configuration import TierReading
+from nwcore.domain.documents.adr.adr_entry import AdrEntry
+from nwcore.domain.documents.output_set import OutputSet
+from nwcore.result.defect import Defect
+from nwcore.result.outcome import Built, Refused
 from nwdes.handoff import Scope
 
 
@@ -48,9 +50,7 @@ class WriteResult:
     paths: tuple[tuple[str, str], ...]
 
 
-ReadConfigurationTier = Callable[
-    [str, Scope | None], Built[ConfigurationTier] | Refused
-]
+ReadConfigurationTier = Callable[[str, Scope | None], TierReading]
 ReadFile = Callable[[str], bytes | Missing | Unreadable]
 WriteOutputs = Callable[[OutputSet], WriteResult | IOFailure]
 ReadAsset = Callable[[str], bytes | AssetMissing | AssetUnreadable]
@@ -70,14 +70,6 @@ class DocumentPorts:
     asset_root: str
 
 
-@dataclass(frozen=True)
-class GitResult:
-    code: int
-    stdout: bytes
-    stderr: bytes
-
-
-RunGit = Callable[[str, tuple[str, ...]], GitResult | Unreadable]
 RemovePaths = Callable[[str, tuple[str, ...]], WriteResult | IOFailure]
 EnsureExclude = Callable[[str], Built[None] | IOFailure]
 

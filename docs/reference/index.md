@@ -1,13 +1,13 @@
 # nWave Reference
 
-Auto-generated documentation for 52 agents, 22 commands, 261 skills, and 57 templates.
+Auto-generated documentation for 52 agents, 23 commands, 262 skills, and 59 templates.
 
 ## Contents
 
 - [Agents](agents/index.md) (52)
-- [Commands](commands/index.md) (22)
-- [Skills](skills/index.md) (261)
-- [Templates](templates/index.md) (57)
+- [Commands](commands/index.md) (23)
+- [Skills](skills/index.md) (262)
+- [Templates](templates/index.md) (59)
 
 ## CLI & configuration references
 

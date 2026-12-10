@@ -4,7 +4,7 @@ You're upgrading to a version of nWave that uses a new document model. This guid
 
 > **Currency note (v4).** This is a 3.x-era migration. The durable product
 > files under `docs/product/` remain current. The per-feature delta directory
-> it describes (`docs/features/{id}/`) was replaced in v4 by one feature
+> it describes (the retired 3.x folder, one subfolder per feature id) was replaced in v4 by one feature
 > directory, `docs/feature/{id}/`, holding the nwdes handoff, its rendered
 > briefs and its run records. Do not create delta files for new work. See
 > [Migrate from nWave 3.x](../migrating-from-3x.md).
@@ -18,7 +18,7 @@ nWave previously produced ~26 documents per feature across 7 wave directories. T
 The new model: **SSOT + Delta**.
 
 - **SSOT** (`docs/product/`) — what the system IS now. Updated once, never duplicated. Agents read this.
-- **Delta** (`docs/features/{id}/`) — what THIS feature changes. Max 6 files. Teams implement from this.
+- **Delta** (the retired 3.x per-feature folder, one subfolder per feature id) — what THIS feature changes. Max 6 files. Teams implement from this.
 
 Result: agents read 77% fewer documents. Single source of truth is always current.
 

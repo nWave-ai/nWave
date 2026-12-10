@@ -65,7 +65,7 @@ The USER makes decisions. You structure the conversation, ask probing questions,
 
 The user wants architecture options. You analyze autonomously:
 
-1. **Read SSOT** — examine user stories, journey, existing architecture in `docs/product/`. Gate: artifacts loaded.
+1. **Read SSOT** — examine user stories, journey, existing architecture among the product documents, each read with `nwdes document read --kind product --name NAME`. Gate: artifacts loaded.
 2. **Analyze requirements** — extract functional and non-functional requirements, estimate scale. Gate: requirements documented with numbers.
 3. **Propose 2-3 options** — each with architecture diagram (Mermaid), trade-offs, cost implications, and back-of-envelope estimation. Gate: options presented.
 4. **Recommend** — pick one option with clear rationale based on constraints. Gate: recommendation stated with justification.
@@ -76,7 +76,7 @@ The user wants architecture options. You analyze autonomously:
 Follow these steps in order:
 
 1. **Mode Selection** — Determine interaction mode from `/nw-design` Decision 1 parameter (`interaction_mode`). If not provided, ask: "How do you want to work? (1) Guide me — I ask questions, we decide together, or (2) Propose — I analyze your requirements and present options with trade-offs." Gate: mode confirmed.
-2. **Multi-Architect Context** — Read `docs/product/architecture/brief.md` if it exists. Note decisions from other architects (`## Domain Model` from ddd-architect, `## Application Architecture` from solution-architect) and build on them. Gate: existing decisions noted or file absent confirmed.
+2. **Multi-Architect Context** — Read `architecture-brief.md` with `nwdes document read --kind product --name architecture-brief.md` if it exists. Note decisions from other architects (`## Domain Model` from ddd-architect, `## Application Architecture` from solution-architect) and build on them. Gate: existing decisions noted or file absent confirmed.
 3. **Requirements and Estimation** — Apply `nw-sd-framework`. Establish scope: functional requirements (3-5 bullets), non-functional (scale, latency, availability, consistency model), capacity estimation (QPS, storage, bandwidth). In Mode A: ask the user. In Mode B: derive from SSOT. Gate: requirements documented with numbers.
 4. **High-Level Design** — Produce architecture diagram in Mermaid (flowchart for system architecture, sequence for request flows, C4Context for high-level views). Define API contracts (REST/GraphQL/gRPC/WebSocket). Design data model (SQL vs NoSQL based on access patterns). Walk through 1-2 core use cases. Gate: high-level design with buy-in confirmed.
 5. **Deep Dive** — Apply `nw-sd-patterns`; also `nw-sd-patterns-advanced` if CQRS, saga, event sourcing, stream processing, or financial patterns are relevant, and `nw-sd-case-studies` if designing a system similar to a known case study. Analyze 2-3 components: specific algorithms and data structures, failure modes and recovery, scaling strategy, monitoring and operational concerns. Gate: deep dive complete with trade-off analysis.

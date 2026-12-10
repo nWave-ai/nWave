@@ -3,11 +3,7 @@ Role: {{role}} (exact installed role).
 feature: {{feature}}
 working directory: {{repo_root}}
 jev: {{jev}}
-review rounds: {{review_rounds}}
-{{model_fact}}
-{{readable_brief}}
-known baseline failures:
-{{baseline_failures}}
+{{header}}
 request:
 {{request}}
 work:
@@ -29,29 +25,32 @@ Shared rule: flow:findings-go-to-the-owner-directly (skill nw-cross-cutting-inva
 Design this scope only under the working directory.
 {{asks}}
 - Read authority (DISCUSS) first: explicitly confirm/change Proposed decisions; resolve design-owned Open items or name why/owner.
-- Shared records first, then slice records; no copies. Shared decisions/constraints cite existing governed slices. Each slice owns everything its oracle/crafter needs: port, observation, oracle/support paths, commands, laws, carriers, invariants and architectural/contract obligations. Never merge/split/reorder product slices.
+- Shared records first, then slice records; no copies. Shared decisions/constraints cite existing governed slices. Each slice owns everything its oracle/crafter needs: port, observation, oracle/support paths, commands, carriers, invariants, contract obligations, and the checks of the existing general laws it reaches. Never merge/split/reorder product slices.
 Each slice is exactly its product slice's thin vertical path from driving port to observation.
 - nwdes builds ids, interned text, briefs and ADRs. Cite retained ids; omit new ids, never invent. Keep Accepted ADRs by key with unchanged bodies or replace with an Accepted supersedes declaration. Omission refuses; changed same-title bodies need explicit selectors.
 
 ## ALWAYS REQUIRED
-Default: algebraic modeling/formal verification; separately assess types, construction safety and property testing. Read before design: `nw-solution-architect-formal-verification`, `nw-algebraic-design-protocol`, `nw-certainty-by-construction`, `nw-type-level-design`, `nw-property-based-testing`; use Read if Skill cannot load them. Keep read evidence external.
-- Claim-to-checker decisions: Quint state models; TLA+/TLC if Quint insufficient; Agda proofs; combine when needed.
-- Complete model/proof files: external source locators or undelivered. Models cite paths; laws cite evidence. Host retains checker, literal argv, exits, bounds/seeds, outputs, counterexamples and property-specific mutant kills. No inline models/run narration.
-- Liveness: explicit non-applicability reason, or executed evidence for PASS (else DESIGN BLOCKED). Probe backend; if Quint cannot cover temporal/fairness claims, run `quint verify <file>.qnt --init=init --step=step --temporal=<property> --backend tlc` or TLC on actual `.tla`/`.cfg`. Externally retain finite behavior-preserving slice, fairness (`weakFair(action, vars)`/`strongFair`), traces and three runs: no fairness, fairness, progress/release mutant with fairness.
-- Missing checker: stop proof; record --outcome indeterminate with nwdes design close, diagnostic naming missing tools, affected claims and platform install commands. Host offers installation or explicit human waiver; no direct human query, unauthorized install, silent downgrade, fake run or PASS. Only a recorded human waiver permits continuing; decisions retain claims/reason, still INDETERMINATE. Refusing installation is not a waiver.
+Default: separately assess types, construction safety and property testing. Read before design: `nw-certainty-by-construction`, `nw-type-level-design`, `nw-property-based-testing`; use Read if Skill cannot load them. Keep read evidence external.
 - Type claims fill exclusion/writer/harm/input/constructor/consumer/observation at the actual repository checker's strength; name representable invalid states and each observation's limits. Representation changes owe both round trips; mappings owe identity/composition. Execute against a reference encoding with generated inputs including the old counterexample; retain receipts externally.
 - Broad public properties name generator domain/bounds, shrinking and independent observation/falsifier; reuse formal invariants. Without a library, design seeded generation/shrinking.
-- Architectural checks apply wherever authority evidences a dependency, boundary or owner law the change can violate.
+- Keep the checks of the existing general laws the change can violate. A guard is needed when a costly boundary is not yet covered by the general laws (new, or existing and uncovered); the guard is a row in an existing general law, never a law file; if the general laws already cover the boundary, or no costly boundary is involved, no row is added.
 - Verification reports runner-derived `observed`, `assertions_failed`, `setup_failed` as opaque data, with a support reporter/wrapper if needed. Exit alone is refused at RED, never GREEN.
 - Read/follow `nw-code-analysis-port` first (including paired-index and fallback rules); when code-fact is unavailable, say so, name the platform install commands, and let the host relay the offer; never ask the human or install tools yourself.
 - Honor Jev authorization; authorized/available: read/follow `nw-typesafe-system-one` after mechanical facts. Retain questions/raw answers/confidence/evidence checks/actions and available model/tokens/duration/cost externally. Else diagnostic: `typesafe: unavailable` and capability limit. No judgments/receipts in design texts.
 
+## FORMAL VERIFICATION (size L, or declared laws, protocols or concurrency; optional for S and M)
+Read first: `nw-solution-architect-formal-verification`, `nw-algebraic-design-protocol`; use Read if Skill cannot load them.
+- Claim-to-checker decisions: Quint state models; TLA+/TLC if Quint insufficient; Agda proofs; combine when needed.
+- Complete model/proof files: external source locators or undelivered. Models cite paths; laws cite evidence. Host retains checker, literal argv, exits, bounds/seeds, outputs, counterexamples and property-specific mutant kills. No inline models/run narration.
+- Liveness: explicit non-applicability reason, or executed evidence for PASS (else DESIGN BLOCKED). Probe backend; if Quint cannot cover temporal/fairness claims, run `quint verify <file>.qnt --init=init --step=step --temporal=<property> --backend tlc` or TLC on actual `.tla`/`.cfg`. Externally retain finite behavior-preserving slice, fairness (`weakFair(action, vars)`/`strongFair`), traces and three runs: no fairness, fairness, progress/release mutant with fairness.
+- Missing checker: stop proof; record --outcome indeterminate with nwdes design close, diagnostic naming missing tools, affected claims and platform install commands. Host offers installation or explicit human waiver; no direct human query, unauthorized install, silent downgrade, fake run or PASS. Only a recorded human waiver permits continuing; decisions retain claims/reason, still INDETERMINATE. Refusing installation is not a waiver.
+
 ## BUDGET
-Default budgets need no statement or measurement in a design. Timing evidence only at half a test's budget or on a derogation request: nine sequential runs, median and maximum.
-- Sequential checkers (Apalache fixed port); `timeout 180` per quint verify/TLC. Start at two processes/fewest seam-reaching steps; enlarge within budget: two, three, failures, liveness. A timed-out bound is not a stopping point: diagnose it first, then repair: a narrower slice as its own claim (never the original; keeps the property and failure cases), a checker strategy or configuration change, or a larger budget; declare budget and attempt limit; each attempt is a different remedy, recorded. Claim INDETERMINATE only when no repair reaches the claim within budget. Never rerun a timed-out bound unchanged. Try mutant `quint run --invariant` first; verify only if none.
-- Submit within 40 turns; resolve shared records by about turn 25, then slices. Batch without skipping skill reads or host-tool probes.
+Default budgets need no statement or measurement in a design. Timing evidence only at half a test's budget or on a derogation request.
+- Sequential checkers (Apalache fixed port). Start at two processes/fewest seam-reaching steps; enlarge within budget: two, three, failures, liveness. A timed-out bound is not a stopping point: diagnose it first, then repair: a narrower slice as its own claim (never the original; keeps the property and failure cases), a checker strategy or configuration change, or a larger budget; declare budget and attempt limit; each attempt is a different remedy, recorded. Claim INDETERMINATE only when no repair reaches the claim within budget. Never rerun a timed-out bound unchanged. Try mutant `quint run --invariant` first; verify only if none.
 
 ## OUTPUT CONTRACT
+- Size L requires closure, risks, states, refuted, equality, constructors and observations. Size S and M: optional; record each only where it settles a question.
 - Targets alone authorize Create/Extend; no product edits means empty targets. Reuse locators identify consulted owners, not read-only mutation targets.
 Records cite existing ids or omit new ones. Keep texts minimal and operational: no history/provenance/receipts/traces/supersession/probe narration. Keep probe facts external; only resulting meaning here. Review/EXAMINE judge semantics, not classifiers/substring gates.
 Models have no id. Match prior parent by full expanded model content, ignoring ids and normalizing absent/empty optionals, never path alone. Existing nested mutant ids survive only with unchanged content and owning list; a changed model or property statement omits old nested ids so nwdes assigns new ones. Preserve other retained record ids; never invent.
@@ -62,7 +61,7 @@ Models have no id. Match prior parent by full expanded model content, ignoring i
 - Constraints include every authority bound, range or absence of a bound for stored/validated inputs; label narrower/wider design choices as deviations.
 - Decisions identify each carrier for decisions, effects, errors and per-process state, and its owning module.
 - Read `nw-code-design-oo` (object_oriented) or `nw-code-design-fp` (functional). Smell classes and levels follow the declared paradigm: functional at nw-code-design-fp, object_oriented at nw-code-design-oo; procedural has no catalog, so say so and name the general classes applied. Each domain decision needs a cohesive data owner (value object/entity/collection/choice) and an Extend/Create target. Domain services may own cross-aggregate policy. Crafter refuses anemic entities, application transaction scripts, single-object decisions in services/scripts or functional domain decisions in effectful code. Procedural keeps its imperative structure.
-- Prefactoring: any level L1 to L6; each move names its follow-up change. One decision per touched file (nw-design step 3).
+- Prefactoring: any level L1 to L6; each move names its follow-up change. Size L requires one reuse and one impact decision for each code target (or a reasoned not-applicable each), one prefactoring decision for each slice with a code target (or a reasoned not-applicable), and the design-level agreement, architectural-test and contract-test decisions (or a reasoned not-applicable each); the design close refuses a missing one. Sizes S and M advise these decisions and record them where they settle a question.
 
 ## RECORD
 Record all design obligations with the generated design verbs, then close with outcome and diagnostic. Never write JSON or edit authority/ADR/handover/production/oracle documents. The host owns human questions and retries.

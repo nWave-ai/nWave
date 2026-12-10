@@ -15,7 +15,7 @@ Generate architecture diagrams from the existing design context, as C4 levels (c
 
 ## Context Files Required
 
-- docs/product/architecture/brief.md (SSOT — component boundaries, technology stack, design decisions)
+- the product architecture brief, `architecture-brief.md`, read with `nwdes document read --kind product --name architecture-brief.md` (SSOT — component boundaries, technology stack, design decisions)
 
 ## Legibility and accessibility rules
 
@@ -36,11 +36,11 @@ Colour, contrast, text alternative and screen-reader duties come from the access
 |R11|Acronyms and ids expanded once|Every acronym or id (E1, SYS-4) appears expanded in the title, legend or description|
 |R12|One C4 level per block|No context, container and component elements in one block. The title names the level (L1, L2, L3)|
 
-Old diagrams under `docs/archive` stay as they are. The rules bind new and regenerated diagrams.
+Old diagrams in the archive (`nwdes document read --kind archive`) stay as they are. The rules bind new and regenerated diagrams.
 
 ## Workflow
 
-1. **Read Context** — Load `docs/product/architecture/brief.md`. Extract component boundaries, technology stack, and design decisions.
+1. **Read Context** — Load `architecture-brief.md` with `nwdes document read --kind product --name architecture-brief.md`. Extract component boundaries, technology stack, and design decisions.
 2. **Resolve Configuration** — Determine `diagram_type` (component|deployment|sequence|data|context), `format` (mermaid|plantuml|c4), `level` (context|container|component), and, if files are requested, `output_directory`.
 3. **Invoke Agent** — Ask `@nw-solution-architect` for the semantic diagram content in the selected format for `{architecture-component}`, using the brief as context and R1-R12. Do not ask the architect to write diagram files or architecture-document bytes.
 4. **Check and Render** — The caller checks R1-R12 on the returned source and returns each failed rule to the architect with its rule id. Then it checks the content with the selected renderer. If files were requested, the caller writes the validated source to `output_directory` and checks that the files exist; never delegate those writes to the architect.
@@ -73,6 +73,6 @@ Split it into one block per wave. Shorten each label to 40 characters and move t
 ## Example File Output (when requested)
 
 ```
-docs/product/architecture/
-  payment-service-container.mmd
+architecture-  (product documents, names prefixed architecture-)
+  architecture-payment-service-container.mmd
 ```

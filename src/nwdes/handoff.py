@@ -7,67 +7,96 @@ import posixpath
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, fields, replace
-from enum import Enum
-from functools import cache, cached_property, reduce
+from functools import cache, cached_property, partial, reduce
 from types import MappingProxyType
+from typing import TYPE_CHECKING
 
+import nwcore.domain.schema.missing as _missing_owner
+import nwcore.domain.schema.paths as _paths_owner
+import nwcore.domain.schema.required_error as _required_error_owner
+import nwcore.domain.schema.spec as _spec_owner
+import nwcore.domain.schema.spec_builders as _spec_builders_owner
+import nwcore.examine.examination_outcome as _examination_outcome_owner
+import nwcore.examine.source_leaks as _source_leaks_owner
+import nwcore.record.canonical_bytes as _canonical_bytes_owner
+import nwcore.record.empty as _empty_owner
+import nwcore.record.freeze as _freeze_owner
+import nwcore.record.layout_text as _layout_text_owner
+import nwcore.record.parse_fault as _parse_fault_owner
+import nwcore.record.parse_refusal as _parse_refusal_owner
+import nwcore.record.record as _record_owner
+import nwcore.record.strict_parse as _strict_parse_owner
+from nwcore.application.flow.gate import gate
+from nwcore.domain.citation.citation import Citation
+from nwcore.domain.citation.verdict import CouldNotVerify, Resolved, Unresolved
+from nwcore.domain.flow.rule_subject import RuleSubject
+from nwcore.domain.paths.locator import split_locator
+from nwcore.domain.schema.absent import absent as _absent
+from nwcore.domain.schema.content import content_of as _content
+from nwcore.domain.schema.expand import expanded
+from nwcore.domain.schema.field_units import field_units as _field_units
+from nwcore.domain.schema.id_order import id_order
+from nwcore.domain.schema.identity_inspection import IdentityInspection
+from nwcore.domain.schema.ids import ids as _ids
+from nwcore.domain.schema.inspected_fields import InspectedFields
+from nwcore.domain.schema.normalize import normalize_input
+from nwcore.domain.schema.normalized_input import NormalizedInput
+from nwcore.domain.schema.prune import prune
+from nwcore.domain.schema.reference_targets import ReferenceTargets as _ReferenceTargets
+from nwcore.domain.schema.unavailable import unavailable as _unavailable
+from nwcore.domain.schema.unavailable_input import UnavailableInput
+from nwcore.domain.schema.value_problem import ValueProblem as _ValueProblem
+from nwcore.identifier import IDENTIFIER
+from nwcore.result.checks import checked
+from nwcore.result.defect import Defect
+from nwcore.result.outcome import Built, Refused
+from nwcore.review.examination_metrics import ExaminationMetrics
+from nwcore.review.examination_rewalk import ExaminationRewalk
 from nwdes import policy as role_policy
 from nwdes import prose
-from nwdes.citation.citation import Citation
-from nwdes.citation.verdict import CouldNotVerify, Resolved, Unresolved
-from nwdes.contracts import Built, Defect, Refused, checked
+from nwdes.schema_engine import FACT_IDENTITY as _FACT_ID
+from nwdes.schema_engine import REFERENCE, intern
+from nwdes.schema_engine import build as _build
+from nwdes.schema_engine import check as _check
+from nwdes.schema_engine import id_defects as _id_defects
+from nwdes.schema_engine import identity_defects as _identity_defects
+from nwdes.schema_engine import invalid as _invalid
+from nwdes.schema_engine import mentions_id_kinds as _mentions_id_kinds
+from nwdes.schema_engine import ownership_defects as _ownership_defects
+from nwdes.schema_engine import prior_row as _prior_row
+from nwdes.schema_engine import project_ids as _project_ids
+from nwdes.schema_engine import record_locations as _record_locations
+from nwdes.schema_engine import reference_available as _reference_available
+from nwdes.schema_engine import references as _references
+from nwdes.schema_engine import retained_rows as _retained_rows
+from nwdes.schema_engine import table_reference_defects as _table_reference_defects
 
 
-@dataclass(frozen=True, init=False)
-class Record(Mapping):
-    _index: Mapping
-
-    def __init__(self, entries=()):
-        object.__setattr__(self, "_index", MappingProxyType(dict(entries)))
-
-    def __getitem__(self, key):
-        return self._index[key]
-
-    def __iter__(self):
-        return iter(self._index)
-
-    def __len__(self):
-        return len(self._index)
-
-    def __contains__(self, key):
-        return key in self._index
-
-    def get(self, key, default=None):
-        return self._index.get(key, default)
-
-    def items(self):
-        return self._index.items()
-
-    def values(self):
-        return self._index.values()
-
-    def __getattr__(self, key):
-        try:
-            return self[key]
-        except KeyError as error:
-            raise AttributeError(key) from error
+if TYPE_CHECKING:
+    from nwcore.domain.schema.table_reference import TableReference
 
 
-EMPTY = Record()
 ProgramResolution = Mapping[str, bool]
-_MAPPINGS = (dict, Record, Mapping)
 
 
-def freeze(value):
-    if value is None or isinstance(value, (str, int)):
-        return value
-    if isinstance(value, Record):
-        return value
-    if isinstance(value, Mapping):
-        return Record((name, freeze(child)) for name, child in value.items())
-    if isinstance(value, (list, tuple)):
-        return tuple(map(freeze, value))
-    return value
+LINK_KEYS = ("covers", "promises", "depends_on", "slices")
+
+
+def record(
+    required=(),
+    identity="",
+    *,
+    required_error=_required_error_owner.RequiredError.MissingFact,
+    **members,
+):
+    """The vocabulary record: the four link arrays are the references the checker follows."""
+    return _spec_builders_owner.record(
+        required,
+        identity,
+        required_error=required_error,
+        links=LINK_KEYS,
+        **members,
+    )
 
 
 def _document_value(value):
@@ -91,7 +120,7 @@ def _document_value(value):
 
 
 def _present_field(name, child, parent):
-    if child not in (None, (), EMPTY):
+    if child not in (None, (), _empty_owner.EMPTY):
         return True
     if name == "rows" and child == ():
         return True
@@ -118,49 +147,18 @@ def to_data(value):
     return value
 
 
-def _json_text(value, indent):
-    """Emit the fixed pretty layout directly; the stdlib still escapes strings."""
-    if isinstance(value, str):
-        return json.encoder.encode_basestring(value)
-    if value is None:
-        return "null"
-    if value is True:
-        return "true"
-    if value is False:
-        return "false"
-    if isinstance(value, int):
-        return str(value)
-    nested = indent + "  "
+def _document_tree(value):
+    """Plain data for the layout writer: each domain value becomes its document mapping first."""
+    if value is None or isinstance(value, (str, int)):
+        return value
     if isinstance(value, (tuple, list)):
-        if not value:
-            return "[]"
-        return (
-            "[\n"
-            + ",\n".join(nested + _json_text(child, nested) for child in value)
-            + "\n"
-            + indent
-            + "]"
-        )
-    if not isinstance(value, _MAPPINGS):
-        value = _document_value(value)
-    if isinstance(value, _MAPPINGS):
-        entries = sorted(value.items())
-        if not entries:
-            return "{}"
-        return (
-            "{\n"
-            + ",\n".join(
-                nested
-                + json.encoder.encode_basestring(name)
-                + ": "
-                + _json_text(child, nested)
-                for name, child in entries
-            )
-            + "\n"
-            + indent
-            + "}"
-        )
-    return json.dumps(value, ensure_ascii=False)
+        return [_document_tree(child) for child in value]
+    if not isinstance(value, Mapping):
+        converted = _document_value(value)
+        if not isinstance(converted, Mapping):
+            return converted
+        value = converted
+    return {name: _document_tree(child) for name, child in value.items()}
 
 
 def json_text(value):
@@ -169,13 +167,11 @@ def json_text(value):
         return json.dumps(
             value, ensure_ascii=False, separators=(",", ":"), sort_keys=True
         )
-    return _json_text(value, "")
+    return _layout_text_owner.layout_text(_document_tree(value))
 
 
 def serialize(value) -> bytes:
-    return (
-        json.dumps(to_data(value), sort_keys=True, indent=0, ensure_ascii=False) + "\n"
-    ).encode("utf-8")
+    return _canonical_bytes_owner.canonical_bytes(to_data(value))
 
 
 @dataclass(frozen=True)
@@ -202,15 +198,16 @@ Scope = Project | Feature | Epic
 class Handoff:
     request: str
     scope: Scope
-    work: Record
-    counters: Record = EMPTY
-    facts: Record = EMPTY
-    product: Record | None = None
-    design: Record | None = None
-    acceptance: Record = EMPTY
-    expectations: Record | None = None
-    charter: Record | None = None
-    examination: Record = EMPTY
+    work: _record_owner.Record
+    counters: _record_owner.Record = _empty_owner.EMPTY
+    facts: _record_owner.Record = _empty_owner.EMPTY
+    product: _record_owner.Record | None = None
+    design: _record_owner.Record | None = None
+    acceptance: _record_owner.Record = _empty_owner.EMPTY
+    expectations: _record_owner.Record | None = None
+    charter: _record_owner.Record | None = None
+    examination: _record_owner.Record = _empty_owner.EMPTY
+    outside: _record_owner.Record | None = None
     withdrawals: tuple[str, ...] = field(default=(), compare=False, repr=False)
 
     @cached_property
@@ -219,9 +216,13 @@ class Handoff:
 
     def scoped_records(self, slice=None):
         """Shared records, then the named slice's records or every slice's records."""
-        design = self.design or EMPTY
-        slices = design.get("slices") or EMPTY
-        scoped = (slices.get(slice) or EMPTY,) if slice is not None else slices.values()
+        design = self.design or _empty_owner.EMPTY
+        slices = design.get("slices") or _empty_owner.EMPTY
+        scoped = (
+            (slices.get(slice) or _empty_owner.EMPTY,)
+            if slice is not None
+            else slices.values()
+        )
         return tuple(
             part
             for part in (
@@ -244,176 +245,29 @@ def finish(prepared):
     return prepared if isinstance(prepared, Refused) else prepared.value.build()
 
 
-class RequiredError(Enum):
-    MissingFact = "MissingFact"
-    PartInvalid = "PartInvalid"
-
-
-@dataclass(frozen=True)
-class Spec:
-    kind: str
-    members: tuple = ()
-    required: tuple[str, ...] = ()
-    identity: str = ""
-    minimum: int = 0
-    exclusive: tuple[str, ...] = ()
-    key_reference: str = ""
-    key_shape: str = ""
-    discriminator: str = "kind"
-    required_error: RequiredError = RequiredError.MissingFact
-    total: bool = False
-    index: Mapping = field(init=False, compare=False, repr=False)
-    allowed: frozenset[str] = field(init=False, compare=False, repr=False)
-    has_ids: bool = field(init=False, compare=False, repr=False)
-    id_children: tuple = field(init=False, compare=False, repr=False)
-    has_references: bool = field(init=False, compare=False, repr=False)
-    reference_fields: tuple[str, ...] = field(init=False, compare=False, repr=False)
-    reference_children: tuple = field(init=False, compare=False, repr=False)
-    required_fields: tuple[str, ...] = field(init=False, compare=False, repr=False)
-    has_table_references: bool = field(init=False, compare=False, repr=False)
-    id_kinds: tuple[str, ...] = field(init=False, compare=False, repr=False)
-    has_text: bool = field(init=False, compare=False, repr=False)
-    text_children: tuple = field(init=False, compare=False, repr=False)
-
-    def __post_init__(self):
-        index = dict(self.members) if self.kind in ("record", "choice") else {}
-        object.__setattr__(self, "index", MappingProxyType(index))
-        object.__setattr__(
-            self,
-            "required_fields",
-            tuple(
-                name
-                for name in self.required
-                if index[name].kind != "array" or index[name].minimum
-            ),
-        )
-        object.__setattr__(
-            self, "allowed", frozenset((*index, *(("id",) if self.identity else ())))
-        )
-        children = (
-            tuple(index.values())
-            if index
-            else self.members
-            if self.kind in ("array", "table")
-            else ()
-        )
-        object.__setattr__(
-            self,
-            "has_text",
-            self.kind == "text" or any(child.has_text for child in children),
-        )
-        object.__setattr__(
-            self,
-            "text_children",
-            tuple((name, child) for name, child in index.items() if child.has_text),
-        )
-        object.__setattr__(
-            self,
-            "id_kinds",
-            tuple(
-                dict.fromkeys(
-                    (
-                        *((self.identity,) if self.identity else ()),
-                        *(kind for child in children for kind in child.id_kinds),
-                    )
-                )
-            ),
-        )
-        identities = tuple(
-            (name, child) for name, child in index.items() if child.has_ids
-        )
-        links = tuple(
-            name
-            for name, child in index.items()
-            if self.kind == "record"
-            and name in ("covers", "promises", "depends_on", "slices")
-            and child.kind == "array"
-            and child.members[0].kind in ("reference", "string")
-        )
-        references = tuple(
-            (name, child) for name, child in index.items() if child.has_references
-        )
-        object.__setattr__(
-            self,
-            "has_ids",
-            bool(self.identity) or any(child.has_ids for child in children),
-        )
-        object.__setattr__(self, "id_children", identities)
-        object.__setattr__(
-            self,
-            "has_references",
-            bool(self.key_reference)
-            or bool(links)
-            or any(child.has_references for child in children),
-        )
-        object.__setattr__(self, "reference_fields", links)
-        object.__setattr__(self, "reference_children", references)
-        object.__setattr__(
-            self,
-            "has_table_references",
-            self.kind == "table"
-            or any(child.has_table_references for child in children),
-        )
-
-
-TEXT = Spec("text")
-LINE = Spec("line")
-IDENTITY = Spec("identity")
-STRING = Spec("string")
-REFERENCE = Spec("reference")
-COMMAND = Spec("command")
-PROMISE_REFERENCE = Spec("reference", ("P",))
-OBLIGATION = Spec("obligation")
-_OBLIGATION_KEY = re.compile(r"[LT][1-9][0-9]*(?:/F[1-9][0-9]*)?")
-ADR_PREFIX_PATTERN = r"[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*"
-PREFIX = Spec("prefix")
-ADR_STATUS_PATTERN = r"Proposed|Accepted|Superseded by [A-Z0-9-]+"
-ADR_STATUS = Spec("adr_status", ("Proposed", "Accepted"))
-
-
-def enum(*values):
-    return Spec("enum", values)
-
-
-def array(item, minimum=0):
-    return Spec(
-        "array", (item,), minimum=minimum, required_error=RequiredError.PartInvalid
-    )
-
-
-def _missing_kind(parent, child):
-    """Whether an absent required member is a MissingFact: a list reports by its own error, any other member by its record's."""
-    error = child.required_error if child.kind == "array" else parent.required_error
-    return error is RequiredError.MissingFact
-
-
-def record(
-    required=(), identity="", *, required_error=RequiredError.MissingFact, **members
-):
-    return Spec(
-        "record",
-        tuple(members.items()),
-        tuple(required),
-        identity,
-        required_error=required_error,
-    )
-
-
-def choice(*, discriminator="kind", **alternatives):
-    return Spec("choice", tuple(alternatives.items()), discriminator=discriminator)
-
-
-def table(item, key="S", *, total=False, key_shape=""):
-    return Spec("table", (item,), key_reference=key, key_shape=key_shape, total=total)
+TEXT = _spec_owner.Spec("text")
+LINE = _spec_owner.Spec("line")
+IDENTITY = _spec_owner.Spec("identity")
+STRING = _spec_owner.Spec("string")
+COMMAND = _spec_owner.Spec("command")
+PROMISE_REFERENCE = _spec_owner.Spec("reference", ("P",))
+OBLIGATION = _spec_owner.Spec("obligation")
+PREFIX = _spec_owner.Spec("prefix")
+ADR_STATUS = _spec_owner.Spec("adr_status", ("Proposed", "Accepted"))
 
 
 REWORK = record(("delta", "reason"), delta=TEXT, reason=TEXT)
-WORK = record(("size", "value"), size=enum("S", "M", "L"), value=TEXT, rework=REWORK)
+WORK = record(
+    ("size", "value"),
+    size=_spec_builders_owner.enum("S", "M", "L"),
+    value=TEXT,
+    rework=REWORK,
+)
 WORK_PATCH = replace(WORK, required=())
 # A human-authorised narrowing or change of one promise: who declared it and why. It belongs to the text it was
 # recorded with: a promise set that carries no amendment removes it.
 AMENDMENT = record(("authority", "reason"), authority=TEXT, reason=TEXT)
-PROMISE = choice(
+PROMISE = _spec_builders_owner.choice(
     Outcome=record(("text",), identity="P", text=TEXT, amendment=AMENDMENT),
     Scenario=record(
         ("title", "given", "when", "then"),
@@ -427,7 +281,7 @@ PROMISE = choice(
 )
 # A published promise retired by its owner: its last text, and the authority and reason that retired it. It carries
 # no identity, so a retired id is never a live reference; it is shown to the examiner under the promises.
-RETIRED = choice(
+RETIRED = _spec_builders_owner.choice(
     Outcome=record(
         ("id", "text", "amendment"), id=LINE, text=TEXT, amendment=AMENDMENT
     ),
@@ -445,89 +299,103 @@ SLICE = record(
     ("observation",),
     identity="S",
     observation=TEXT,
-    promises=array(PROMISE_REFERENCE),
-    depends_on=array(STRING),
+    promises=_spec_builders_owner.array(PROMISE_REFERENCE),
+    depends_on=_spec_builders_owner.array(STRING),
     work=WORK,
 )
 PRODUCT = record(
     ("slices",),
-    promises=array(PROMISE),
-    retired=array(RETIRED),
-    scope_in=array(TEXT),
-    scope_out=array(TEXT),
-    decisions=array(
+    promises=_spec_builders_owner.array(PROMISE),
+    retired=_spec_builders_owner.array(RETIRED),
+    scope_in=_spec_builders_owner.array(TEXT),
+    scope_out=_spec_builders_owner.array(TEXT),
+    decisions=_spec_builders_owner.array(
         record(
             ("text", "status"),
             text=TEXT,
-            status=choice(
+            status=_spec_builders_owner.choice(
                 Proposed=record(),
                 Confirmed=record(),
-                Open=record(("owner",), owner=enum("Product", "Design", "Acceptance")),
+                Open=record(
+                    ("owner",),
+                    owner=_spec_builders_owner.enum("Product", "Design", "Acceptance"),
+                ),
             ),
         )
     ),
-    journey=array(record(("step", "emotion"), step=TEXT, emotion=TEXT)),
-    slices=array(SLICE, 1),
+    journey=_spec_builders_owner.array(
+        record(("step", "emotion"), step=TEXT, emotion=TEXT)
+    ),
+    slices=_spec_builders_owner.array(SLICE, 1),
 )
 TARGET = record(
-    ("path", "change"), path=LINE, change=enum("Create", "Extend"), reason=TEXT
+    ("path", "change"),
+    path=LINE,
+    change=_spec_builders_owner.enum("Create", "Extend"),
+    reason=TEXT,
 )
 PUBLIC_ORACLE = record(
     ("stimulus", "expected", "falsifier"),
     stimulus=TEXT,
     expected=TEXT,
     falsifier=TEXT,
-    promises=array(PROMISE_REFERENCE),
+    promises=_spec_builders_owner.array(PROMISE_REFERENCE),
 )
 PREFACTORING = record(
     ("move", "preserved", "existing_oracle", "verification"),
     move=TEXT,
     preserved=TEXT,
     existing_oracle=LINE,
-    verification=array(COMMAND, 1),
+    verification=_spec_builders_owner.array(COMMAND, 1),
 )
 GENERATOR = record(
     ("domain", "size_bound", "seed_policy", "must_include", "shrinking"),
     domain=TEXT,
     size_bound=LINE,
     seed_policy=LINE,
-    must_include=array(TEXT),
+    must_include=_spec_builders_owner.array(TEXT),
     depth_bound=LINE,
     shrinking=TEXT,
 )
-TREATMENT = choice(
+TREATMENT = _spec_builders_owner.choice(
     Broad=record(
         ("generator", "independent_observation", "falsifier"),
         generator=GENERATOR,
         independent_observation=TEXT,
         falsifier=TEXT,
     ),
-    Finite=record(("cases", "reason"), cases=array(TEXT), reason=TEXT),
+    Finite=record(
+        ("cases", "reason"), cases=_spec_builders_owner.array(TEXT), reason=TEXT
+    ),
     NoTest=record(("reason",), reason=TEXT),
 )
 FAILURE = record(
     ("condition", "outcome", "observation"),
     identity="B",
     condition=TEXT,
-    outcome=enum("Refusal", "Retry", "Indeterminate"),
+    outcome=_spec_builders_owner.enum("Refusal", "Retry", "Indeterminate"),
     observation=TEXT,
 )
 BOUNDARIES = record(
     ("driving_port", "dependency_direction"),
     driving_port=TEXT,
-    driven_ports=array(TEXT),
+    driven_ports=_spec_builders_owner.array(TEXT),
     dependency_direction=TEXT,
-    failures=array(FAILURE),
+    failures=_spec_builders_owner.array(FAILURE),
 )
 LAW = record(
     ("statement", "kind", "layer", "owner", "treatment"),
     identity="L",
     statement=TEXT,
-    kind=enum("Algebraic", "Invariant", "RoundTrip", "Refinement", "Temporal"),
-    layer=enum("Domain", "Application", "Adapter", "Infrastructure"),
+    kind=_spec_builders_owner.enum(
+        "Algebraic", "Invariant", "RoundTrip", "Refinement", "Temporal"
+    ),
+    layer=_spec_builders_owner.enum(
+        "Domain", "Application", "Adapter", "Infrastructure"
+    ),
     owner=LINE,
     treatment=TREATMENT,
-    evidence=array(LINE),
+    evidence=_spec_builders_owner.array(LINE),
 )
 CLAIM = record(
     (
@@ -552,68 +420,79 @@ CLAIM = record(
 )
 MODEL = record(
     ("language", "path"),
-    language=enum("Quint", "TlaPlus", "Agda"),
+    language=_spec_builders_owner.enum("Quint", "TlaPlus", "Agda"),
     path=LINE,
-    properties=array(
+    properties=_spec_builders_owner.array(
         record(
             ("name", "kind", "statement", "symbol", "site"),
             name=LINE,
-            kind=enum("Invariant", "Temporal", "Theorem"),
+            kind=_spec_builders_owner.enum("Invariant", "Temporal", "Theorem"),
             statement=TEXT,
             symbol=LINE,
             site=LINE,
         )
     ),
-    atoms=array(
+    atoms=_spec_builders_owner.array(
         record(
             ("kind", "name", "symbol", "site"),
-            kind=enum("State", "Action", "Constant"),
+            kind=_spec_builders_owner.enum("State", "Action", "Constant"),
             name=LINE,
             symbol=LINE,
             site=LINE,
             atomicity=TEXT,
         )
     ),
-    assumptions=array(TEXT),
-    mutants=array(
-        record(("description",), identity="N", description=TEXT, kills=array(LINE))
+    assumptions=_spec_builders_owner.array(TEXT),
+    mutants=_spec_builders_owner.array(
+        record(
+            ("description",),
+            identity="N",
+            description=TEXT,
+            kills=_spec_builders_owner.array(LINE),
+        )
     ),
 )
 RECORDS = record(
-    decisions=array(TEXT),
-    constraints=array(TEXT),
-    reuse=array(
+    decisions=_spec_builders_owner.array(TEXT),
+    constraints=_spec_builders_owner.array(TEXT),
+    reuse=_spec_builders_owner.array(
         record(
             ("symbol", "locator", "decision", "reason"),
             symbol=LINE,
             locator=LINE,
-            decision=enum("Reuse", "Extend", "Replace", "CreateNew"),
+            decision=_spec_builders_owner.enum(
+                "Reuse", "Extend", "Replace", "CreateNew"
+            ),
             reason=TEXT,
         )
     ),
-    impact=array(
+    impact=_spec_builders_owner.array(
         record(
             ("kind", "locator", "decision", "reason"),
             kind=LINE,
             locator=LINE,
-            decision=enum("Changed", "Migrated", "UnchangedCompatible"),
+            decision=_spec_builders_owner.enum(
+                "Changed", "Migrated", "UnchangedCompatible"
+            ),
             reason=TEXT,
         )
     ),
-    agreement=array(
+    agreement=_spec_builders_owner.array(
         record(
             ("contract", "locator", "party", "decision", "reason"),
             contract=LINE,
             locator=LINE,
-            party=enum("Producer", "Consumer"),
-            decision=enum("Migrated", "UnchangedCompatible", "Incompatible"),
+            party=_spec_builders_owner.enum("Producer", "Consumer"),
+            decision=_spec_builders_owner.enum(
+                "Migrated", "UnchangedCompatible", "Incompatible"
+            ),
             reason=TEXT,
         )
     ),
-    not_applicable=array(
+    not_applicable=_spec_builders_owner.array(
         record(
             ("analysis", "reason"),
-            analysis=enum(
+            analysis=_spec_builders_owner.enum(
                 "reuse",
                 "impact",
                 "agreement",
@@ -625,7 +504,7 @@ RECORDS = record(
         )
     ),
     boundaries=BOUNDARIES,
-    observations=array(
+    observations=_spec_builders_owner.array(
         record(
             ("description", "result_type", "cannot_distinguish"),
             description=TEXT,
@@ -633,10 +512,14 @@ RECORDS = record(
             cannot_distinguish=TEXT,
         )
     ),
-    equality=array(record(("under", "definition"), under=LINE, definition=TEXT)),
-    constructors=array(record(("name", "signature"), name=LINE, signature=LINE)),
-    laws=array(LAW),
-    refuted=array(
+    equality=_spec_builders_owner.array(
+        record(("under", "definition"), under=LINE, definition=TEXT)
+    ),
+    constructors=_spec_builders_owner.array(
+        record(("name", "signature"), name=LINE, signature=LINE)
+    ),
+    laws=_spec_builders_owner.array(LAW),
+    refuted=_spec_builders_owner.array(
         record(
             ("statement", "cause", "counterexample"),
             statement=TEXT,
@@ -644,32 +527,38 @@ RECORDS = record(
             counterexample=TEXT,
         )
     ),
-    claims=array(CLAIM),
-    states=array(
+    claims=_spec_builders_owner.array(CLAIM),
+    states=_spec_builders_owner.array(
         record(
             ("kind", "state"),
-            kind=enum("Admitted", "Excluded", "Unknown"),
+            kind=_spec_builders_owner.enum("Admitted", "Excluded", "Unknown"),
             state=TEXT,
             owner=LINE,
         )
     ),
-    models=array(MODEL),
-    closure=array(
+    models=_spec_builders_owner.array(MODEL),
+    closure=_spec_builders_owner.array(
         record(
             ("subject", "axis", "design", "runtime", "basis"),
             subject=TEXT,
-            axis=enum("Safety", "Inhabitation", "PublicReachability", "Liveness"),
-            design=enum("Pass", "Blocked"),
-            runtime=enum("Observed", "DesignedNotBuilt", "Indeterminate"),
+            axis=_spec_builders_owner.enum(
+                "Safety", "Inhabitation", "PublicReachability", "Liveness"
+            ),
+            design=_spec_builders_owner.enum("Pass", "Blocked"),
+            runtime=_spec_builders_owner.enum(
+                "Observed", "DesignedNotBuilt", "Indeterminate"
+            ),
             basis=TEXT,
-            evidence=array(LINE),
+            evidence=_spec_builders_owner.array(LINE),
         )
     ),
-    risks=array(
+    risks=_spec_builders_owner.array(
         record(
             ("kind", "source", "preserved", "allowed", "forbidden", "residue", "owner"),
             identity="Y",
-            kind=enum("Stressor", "SinglePointOfFailure", "Bypass"),
+            kind=_spec_builders_owner.enum(
+                "Stressor", "SinglePointOfFailure", "Bypass"
+            ),
             source=TEXT,
             preserved=TEXT,
             allowed=TEXT,
@@ -678,7 +567,7 @@ RECORDS = record(
             owner=LINE,
         )
     ),
-    architectural_tests=array(
+    architectural_tests=_spec_builders_owner.array(
         record(
             ("obligation", "oracle", "command"),
             identity="T",
@@ -687,7 +576,7 @@ RECORDS = record(
             command=COMMAND,
         )
     ),
-    contract_tests=array(
+    contract_tests=_spec_builders_owner.array(
         record(
             (
                 "obligation",
@@ -710,7 +599,10 @@ RECORDS = record(
     ),
 )
 SHARED_DECISION = record(
-    ("text", "slices"), identity="D", text=TEXT, slices=array(Spec("reference", ("S",)))
+    ("text", "slices"),
+    identity="D",
+    text=TEXT,
+    slices=_spec_builders_owner.array(_spec_owner.Spec("reference", ("S",))),
 )
 SHARED_CONSTRAINT = replace(SHARED_DECISION, identity="K")
 SHARED_RECORDS = replace(
@@ -718,9 +610,9 @@ SHARED_RECORDS = replace(
     members=tuple(
         (
             name,
-            array(SHARED_DECISION)
+            _spec_builders_owner.array(SHARED_DECISION)
             if name == "decisions"
-            else array(SHARED_CONSTRAINT)
+            else _spec_builders_owner.array(SHARED_CONSTRAINT)
             if name == "constraints"
             else spec,
         )
@@ -730,10 +622,10 @@ SHARED_RECORDS = replace(
 
 SLICE_DESIGN = record(
     ("oracle", "verification"),
-    targets=array(TARGET),
+    targets=_spec_builders_owner.array(TARGET),
     oracle=LINE,
-    verification=array(COMMAND, 1),
-    supports=array(LINE),
+    verification=_spec_builders_owner.array(COMMAND, 1),
+    supports=_spec_builders_owner.array(LINE),
     report=LINE,
     mutants=LINE,
     public_oracle=PUBLIC_ORACLE,
@@ -770,26 +662,38 @@ ADR_BODY = record(
     ADR_BODY_FIELDS, **{name: ADR_ROW.index[name] for name in ADR_BODY_FIELDS}
 )
 ADR_SNAPSHOT = record(("key", "title", "status"), key=LINE, title=LINE, status=LINE)
+# A published ADR released by its owner before it was built: its key and last title, and the authority and reason.
+# The status keeps a supersession chain readable (successor names the ADR it was superseded by, when it was).
+# The key stays recorded so it is never issued again and a reopened design does not offer it.
+RETIRED_ADR = record(
+    ("key", "title", "status", "amendment"),
+    key=LINE,
+    title=LINE,
+    status=LINE,
+    successor=LINE,
+    amendment=AMENDMENT,
+)
 DESIGN = record(
     ("paradigm",),
-    paradigm=enum("functional", "object_oriented", "procedural"),
+    paradigm=_spec_builders_owner.enum("functional", "object_oriented", "procedural"),
     shared=SHARED_RECORDS,
-    slices=table(SLICE_DESIGN),
-    adrs=array(ADR_ROW),
+    slices=_spec_builders_owner.table(SLICE_DESIGN),
+    adrs=_spec_builders_owner.array(ADR_ROW),
+    retired_adrs=_spec_builders_owner.array(RETIRED_ADR),
 )
 ACCEPTANCE_ROW = record(
     ("stimulus", "expected", "user_result", "disposition"),
-    covers=array(REFERENCE),
+    covers=_spec_builders_owner.array(REFERENCE),
     stimulus=TEXT,
     expected=TEXT,
     user_result=TEXT,
-    disposition=choice(
+    disposition=_spec_builders_owner.choice(
         Tested=record(
             ("test_path",),
             test_path=LINE,
             test=LINE,
             still_passes_if=TEXT,
-            obligations=array(OBLIGATION),
+            obligations=_spec_builders_owner.array(OBLIGATION),
         ),
         NotTested=record(("reason", "owner"), reason=TEXT, owner=LINE),
     ),
@@ -801,7 +705,10 @@ def _slices_shape(spec):
     return replace(
         spec,
         members=tuple(
-            (name, table(SLICE_PATCH) if name == "slices" else child)
+            (
+                name,
+                _spec_builders_owner.table(SLICE_PATCH) if name == "slices" else child,
+            )
             for name, child in spec.members
         ),
     )
@@ -830,58 +737,69 @@ EXPECTATION_WAIVER = record(
     coverage=TEXT,
 )
 EXPECTATIONS = record(
-    rows=array(
+    rows=_spec_builders_owner.array(
         record(
             ("text",),
             identity="E",
-            promises=array(PROMISE_REFERENCE),
+            promises=_spec_builders_owner.array(PROMISE_REFERENCE),
             text=TEXT,
             lacuna=TEXT,
-            blocking=enum("yes", "no"),
-            isolated=enum("yes", "no"),
+            blocking=_spec_builders_owner.enum("yes", "no"),
+            isolated=_spec_builders_owner.enum("yes", "no"),
             needs=TEXT,
         )
     ),
-    waivers=table(EXPECTATION_WAIVER, key="E"),
+    waivers=_spec_builders_owner.table(EXPECTATION_WAIVER, key="E"),
+)
+
+# The row a role records takes every row field but `needs`, whose flag is removed. Stored rows that
+# carry `needs` still read: the record shape keeps the member.
+EXPECTATION_ROW_INPUT = replace(
+    EXPECTATIONS.index["rows"].members[0],
+    members=tuple(
+        (name, spec)
+        for name, spec in EXPECTATIONS.index["rows"].members[0].members
+        if name != "needs"
+    ),
 )
 
 CHARTER = record(
     ("intent", "exploration", "positive", "negative"),
-    required_error=RequiredError.PartInvalid,
+    required_error=_required_error_owner.RequiredError.PartInvalid,
     intent=TEXT,
     exploration=TEXT,
-    positive=array(TEXT, 1),
+    positive=_spec_builders_owner.array(TEXT, 1),
     negative=TEXT,
 )
-LEGACY_CHARTERS = table(CHARTER, key="", key_shape="S")
-CHARTER_PART = choice(
+LEGACY_CHARTERS = _spec_builders_owner.table(CHARTER, key="", key_shape="S")
+CHARTER_PART = _spec_builders_owner.choice(
     Feature=CHARTER,
     LegacySlices=record(("slices",), slices=LEGACY_CHARTERS),
 )
-VERDICT = choice(
+VERDICT = _spec_builders_owner.choice(
     discriminator="verdict",
-    met=record(observations=array(TEXT)),
+    met=record(observations=_spec_builders_owner.array(TEXT)),
     unmet=record(
         ("class",),
-        required_error=RequiredError.PartInvalid,
-        observations=array(TEXT),
+        required_error=_required_error_owner.RequiredError.PartInvalid,
+        observations=_spec_builders_owner.array(TEXT),
         **{
-            "class": enum(
+            "class": _spec_builders_owner.enum(
                 "oracle_gap",
                 "product_violation",
                 "expectation_defect",
                 "observation_gap",
-                "unstable",
             )
         },
     ),
     not_examined=record(
         ("reason",),
-        required_error=RequiredError.PartInvalid,
+        required_error=_required_error_owner.RequiredError.PartInvalid,
+        observations=_spec_builders_owner.array(TEXT),
         reason=TEXT,
     ),
 )
-OBSERVATION_REFERENCE = Spec("draft_reference", ("O",))
+OBSERVATION_REFERENCE = _spec_owner.Spec("draft_reference", ("O",))
 EXAMINATION_OBSERVATION = record(("id", "text"), id=OBSERVATION_REFERENCE, text=TEXT)
 EXAMINATION_VERDICT = replace(
     VERDICT,
@@ -893,7 +811,7 @@ EXAMINATION_VERDICT = replace(
                 members=tuple(
                     (
                         field,
-                        array(OBSERVATION_REFERENCE)
+                        _spec_builders_owner.array(OBSERVATION_REFERENCE)
                         if field == "observations"
                         else child,
                     )
@@ -904,12 +822,33 @@ EXAMINATION_VERDICT = replace(
         for name, spec in VERDICT.members
     ),
 )
+# A note (A29): an observation no row names. It never blocks, never reopens the examination and counts no round.
+EXAMINATION_NOTE = record(
+    ("what", "why", "how", "locator"),
+    what=TEXT,
+    why=TEXT,
+    how=TEXT,
+    locator=TEXT,
+)
+# A floor finding (A29): the examiner, as a user, saw data loss or corruption, a wrong result without a signal, or a
+# security defect. It cites the observation it was made from (an O id in the draft) and blocks as an unmet must row.
+EXAMINATION_FINDING = record(
+    ("what", "why", "how", "locator", "floor"),
+    what=TEXT,
+    why=TEXT,
+    how=TEXT,
+    locator=TEXT,
+    floor=_spec_builders_owner.enum("loss", "silent-wrong", "security"),
+    observation=OBSERVATION_REFERENCE,
+)
 # The examiner's input has no waiver: only the owner's expectations record one, so an examiner
 # cannot set it by its own output.
 EXAMINATION_INPUT = record(
     ("observations", "verdicts"),
-    observations=array(EXAMINATION_OBSERVATION),
-    verdicts=table(EXAMINATION_VERDICT, key="E", total=True),
+    observations=_spec_builders_owner.array(EXAMINATION_OBSERVATION),
+    verdicts=_spec_builders_owner.table(EXAMINATION_VERDICT, key="E", total=True),
+    notes=_spec_builders_owner.array(EXAMINATION_NOTE),
+    findings=_spec_builders_owner.array(EXAMINATION_FINDING),
 )
 # The published examination verdict: the record's text fields plus the copy of the waiver an unmet
 # verdict closed with. A copy is taken when the examination closes (see snapshot_waivers).
@@ -922,17 +861,35 @@ EXAMINATION_PUBLISHED_VERDICT = replace(
                 spec,
                 members=(
                     *spec.members,
-                    *((("waiver", EXPECTATION_WAIVER),) if name == "unmet" else ()),
+                    *(
+                        (("waiver", EXPECTATION_WAIVER),)
+                        if name in ("unmet", "not_examined")
+                        else ()
+                    ),
                 ),
             ),
         )
         for name, spec in VERDICT.members
     ),
 )
+# The published outside items of the closed examination (A29). A finding keeps its observation's text, as a verdict does.
+# Only the examination that closed holds them: each close publishes the items of its own examination.
+EXAMINATION_PUBLISHED_FINDING = replace(
+    EXAMINATION_FINDING,
+    members=tuple(
+        (name, TEXT if name == "observation" else spec)
+        for name, spec in EXAMINATION_FINDING.members
+    ),
+)
+EXAMINATION_OUTSIDE = record(
+    (),
+    notes=_spec_builders_owner.array(EXAMINATION_NOTE),
+    findings=_spec_builders_owner.array(EXAMINATION_PUBLISHED_FINDING),
+)
 ROLE_SCHEMAS = {
     "product": PRODUCT,
     "design": DESIGN,
-    "acceptance": array(ACCEPTANCE_ROW),
+    "acceptance": _spec_builders_owner.array(ACCEPTANCE_ROW),
     "expectations": EXPECTATIONS,
     "charter": CHARTER,
     "examine": EXAMINATION_INPUT,
@@ -948,15 +905,24 @@ CANONICAL_PARTS = (
         replace(
             DESIGN,
             members=tuple(
-                (name, array(ADR_SNAPSHOT) if name == "adrs" else spec)
+                (
+                    name,
+                    _spec_builders_owner.array(ADR_SNAPSHOT)
+                    if name == "adrs"
+                    else spec,
+                )
                 for name, spec in DESIGN.members
             ),
         ),
     ),
-    ("acceptance", table(array(ACCEPTANCE_ROW))),
+    (
+        "acceptance",
+        _spec_builders_owner.table(_spec_builders_owner.array(ACCEPTANCE_ROW)),
+    ),
     ("expectations", EXPECTATIONS),
     ("charter", CHARTER_PART),
-    ("examination", table(EXAMINATION_PUBLISHED_VERDICT, key="E")),
+    ("examination", _spec_builders_owner.table(EXAMINATION_PUBLISHED_VERDICT, key="E")),
+    ("outside", EXAMINATION_OUTSIDE),
 )
 
 # Shape checks of stored and produced parts. They read the same schemas with each slice's
@@ -967,151 +933,60 @@ CHECKED_PARTS = tuple(
         name,
         _slices_shape(spec)
         if name == "design"
-        else table(array(ACCEPTANCE_SHAPE))
+        else _spec_builders_owner.table(_spec_builders_owner.array(ACCEPTANCE_SHAPE))
         if name == "acceptance"
         else spec,
     )
     for name, spec in CANONICAL_PARTS
 )
 CANONICAL_SCHEMAS = MappingProxyType(dict(CANONICAL_PARTS))
+_prune = partial(prune, CANONICAL_PARTS)
 HANDOFF_INPUT = record(
     schema=STRING,
-    version=Spec("raw"),
-    scope=choice(
+    version=_spec_owner.Spec("raw"),
+    scope=_spec_builders_owner.choice(
         Project=record(),
         Feature=record(("id",), id=LINE),
         Epic=record(("id",), id=LINE),
     ),
-    facts=Spec("raw"),
-    counters=Spec("raw"),
+    facts=_spec_owner.Spec("raw"),
+    counters=_spec_owner.Spec("raw"),
     **dict(CANONICAL_PARTS),
 )
 
 
-def _schema_paths(spec, path=""):
-    own = (path,) if path else ()
-    if spec.kind == "array":
-        return (*own, *_schema_paths(spec.members[0], path + "[]"))
-    if spec.kind == "table":
-        return (
-            *own,
-            *_schema_paths(
-                spec.members[0], path + "." + (spec.key_reference or spec.key_shape)
-            ),
-        )
-    if spec.kind == "choice":
-        return (
-            *own,
-            path + "." + spec.discriminator,
-            *(
-                child_path
-                for _, alternative in spec.members
-                for child_path in _schema_paths(alternative, path)
-            ),
-        )
-    if spec.kind == "record":
-        return (
-            *own,
-            *((path + ".id",) if spec.identity else ()),
-            *(
-                child_path
-                for name, child in spec.members
-                for child_path in _schema_paths(child, (path + "." + name).lstrip("."))
-            ),
-        )
-    return own
+SCHEMA_PATHS = tuple(dict.fromkeys(_paths_owner.schema_paths(HANDOFF_INPUT)))
 
-
-SCHEMA_PATHS = tuple(dict.fromkeys(_schema_paths(HANDOFF_INPUT)))
-
-_INVALID_TEXT = re.compile("[\\x00\\ud800-\\udfff]")
-_LINE_BOUNDARY = re.compile("[\\n\\r\\v\\f\\x1c\\x1d\\x1e\\x85\\u2028\\u2029]")
-_IDENTITY = re.compile(r"([FPSBLNCYTEDK])[1-9][0-9]*")
-_FACT_ID = re.compile(r"F[1-9][0-9]*")
-_SCOPE_ID = re.compile(r"[a-z0-9][a-z0-9-]*")
-_ADR_PREFIX = re.compile(ADR_PREFIX_PATTERN)
 _EMPTY_JSON_ARRAY = re.compile(rb"\[[ \t\r\n]*\]")
 
 
-class _DuplicateKey(ValueError):
-    pass
-
-
-def _pairs(pairs):
-    value = Record((name, freeze(child)) for name, child in pairs)
-    if len(value) != len(pairs):
-        raise _DuplicateKey("Duplicate JSON key")
-    return value
-
-
 def parse_json(data: bytes, path="input", error_kind="PartInvalid"):
-    """Decode strict JSON into immutable mappings and sequences at their boundary."""
-    try:
-        text = data.decode("utf-8")
-        value = json.loads(
-            text,
-            object_pairs_hook=_pairs,
-            parse_constant=lambda value: (_ for _ in ()).throw(
-                ValueError("Non-JSON constant " + value)
-            ),
+    """Decode strict JSON at the nwdes boundary: nwcore parses; nwdes words each refusal."""
+    outcome = _strict_parse_owner.strict_parse(data)
+    if isinstance(outcome, _parse_refusal_owner.ParseRefusal):
+        return checked(None, (_json_defect(outcome, f"{error_kind}: {path}"),))
+    return outcome
+
+
+_JSON_HOW = (
+    "Supply only the complete original JSON, allowing JSON whitespace but no status lines, prose or Markdown fences "
+    "before or after it. Use strict UTF-8 without a BOM or duplicate keys. Use nwdes role verbs to record role values; "
+    "nwdes constructs and serializes their records. Never repair JSON in the host or weaken validation."
+)
+
+
+def _json_defect(refusal, what):
+    if refusal.fault is _parse_fault_owner.ParseFault.NESTED_TOO_DEEP:
+        return Defect(
+            what,
+            "The JSON document is nested too deeply to decode into immutable values.",
+            "Reduce nested arrays and objects to the structure declared by nwdes schema.",
         )
-        return Built(freeze(value))
-    except RecursionError:
-        return checked(
-            None,
-            (
-                Defect(
-                    f"{error_kind}: {path}",
-                    "The JSON document is nested too deeply to decode into immutable values.",
-                    "Reduce nested arrays and objects to the structure declared by nwdes schema.",
-                ),
-            ),
-        )
-    except (ValueError, UnicodeError, AttributeError) as error:
-        return checked(
-            None,
-            (
-                Defect(
-                    f"{error_kind}: {path}",
-                    str(error),
-                    "Supply only the complete original JSON, allowing JSON whitespace but no "
-                    "status lines, prose or Markdown fences before or after it. Use strict "
-                    "UTF-8 without a BOM or duplicate keys. Use nwdes role verbs to record "
-                    "role values; nwdes constructs and serializes their records. Never "
-                    "repair JSON in the host or weaken validation.",
-                ),
-            ),
-        )
-
-
-@dataclass(frozen=True)
-class _ValueProblem(Defect):
-    path: str
-    id_kinds: tuple[str, ...] = ()
-
-
-def _invalid(
-    path,
-    why,
-    missing=False,
-    id_kinds=(),
-    *,
-    how="Record the value with the role verb's typed flags and declared choices; use its --help or the generated prompt's verb reference.",
-):
-    return _ValueProblem(
-        f"{'MissingFact' if missing else 'PartInvalid'}: {path}",
-        why,
-        how,
-        path,
-        id_kinds,
-    )
-
-
-@dataclass(frozen=True)
-class UnavailableInput:
-    """A failed producer, not an absent or malformed downstream value."""
-
-    defect: Defect
+    if refusal.fault is _parse_fault_owner.ParseFault.DUPLICATE_KEY:
+        return Defect(what, "Duplicate JSON key", _JSON_HOW)
+    if refusal.fault is _parse_fault_owner.ParseFault.NON_JSON_CONSTANT:
+        return Defect(what, "Non-JSON constant " + refusal.detail, _JSON_HOW)
+    return Defect(what, refusal.detail, _JSON_HOW)
 
 
 def missing_flag(name):
@@ -1136,10 +1011,6 @@ def _missing_work(slice=None):
         "Create the target work with " + command + ".",
         path,
     )
-
-
-def _absent(value):
-    return value is None or (isinstance(value, (list, tuple)) and not value)
 
 
 PROSE_REASON = "prose, verified by EXAMINE"
@@ -1180,9 +1051,9 @@ def is_prose_only(design):
 
 def _supplied_oracle_fields(design):
     """The forbidden fields a design record supplies, in declaration order."""
-    fields = design if isinstance(design, Mapping) else EMPTY
+    fields = design if isinstance(design, Mapping) else _empty_owner.EMPTY
     public = fields.get("public_oracle")
-    public = public if isinstance(public, Mapping) else EMPTY
+    public = public if isinstance(public, Mapping) else _empty_owner.EMPTY
     return (
         *(name for name in _PROSE_FORBIDDEN if not _absent(fields.get(name))),
         *(
@@ -1221,7 +1092,7 @@ def _required_defects(spec, path, value):
             "List requires at least one element."
             if spec.index[name].kind == "array"
             else "Required value is missing.",
-            _missing_kind(spec, spec.index[name]),
+            _missing_owner.missing_kind(spec, spec.index[name]),
         )
         for name in spec.required_fields
         if name not in value or _absent(value[name])
@@ -1262,12 +1133,6 @@ def _design_requirements(design):
         if isinstance(own, Mapping)
         for defect in _slice_requirements(identity, own)
     )
-
-
-def split_locator(locator):
-    """The posix-normalized file of a locator and its line suffix (empty when absent)."""
-    path, _, line = locator.partition(":")
-    return posixpath.normpath(path), line
 
 
 # The parts a policy may ask for by dotted path, each with the verb that records the asked item.
@@ -1362,7 +1227,11 @@ def asked_spec(spec, segments, minimum):
         updated, required = asked_spec(child, rest, minimum), spec.required
     else:
         updated = (
-            replace(child, minimum=minimum, required_error=RequiredError.MissingFact)
+            replace(
+                child,
+                minimum=minimum,
+                required_error=_required_error_owner.RequiredError.MissingFact,
+            )
             if child.kind == "array"
             else child
         )
@@ -1457,18 +1326,11 @@ def _site(row):
     )
 
 
-def design_targets(design):
-    """(slice identity, path) of each code target a slice owes coverage for."""
-    return tuple(
-        (identity, target)
-        for _, _, identity, targets in _scopes(design)
-        if identity is not None
-        for target in targets
-    )
+ANALYSES = RECORDS.index["not_applicable"].members[0].index["analysis"].members
 
 
-def reference_sites(data, policy):
-    """The (locator, symbol) of every row of a covering analysis, decoded from design bytes."""
+def reference_sites(data):
+    """The (locator, symbol) of every row of an analysis, decoded from design bytes."""
     parsed = parse_json(data, "design")
     if isinstance(parsed, Refused) or not isinstance(parsed.value, Mapping):
         return ()
@@ -1477,8 +1339,8 @@ def reference_sites(data, policy):
         dict.fromkeys(
             site
             for _, records, _, _ in _scopes(payload)
-            for member in policy.covering("target")
-            for row in _rows(records, member.name)
+            for analysis in ANALYSES
+            for row in _rows(records, analysis)
             if (site := _site(row)) is not None
         )
     )
@@ -1489,55 +1351,31 @@ def verb_name(analysis):
     return analysis.removesuffix("s").replace("_", "-")
 
 
-def _unknown_analysis_defects(scopes, covered):
-    names = [member.name for member in covered]
-    return [
-        Defect(
-            f"PartInvalid: {path}.records.not_applicable[{index}].analysis",
-            f"{row.get('analysis')!r} is not an analysis the policy covers.",
-            "Use one of: " + ", ".join(names) + ".",
-        )
-        for path, records, _, _ in scopes
-        for index, row in enumerate(_rows(records, "not_applicable"), start=1)
-        if isinstance(row, Mapping) and row.get("analysis") not in names
-    ]
+def _declares(value):
+    return isinstance(value, Mapping) and bool(value)
 
 
-def _blank_reason_defects(scopes):
-    return [
-        Defect(
-            f"PartInvalid: {path}.records.not_applicable[{index}].reason",
-            "A reasoned not-applicable needs a non-empty reason; this one is blank.",
-            "Write the reason: nwdes design not-applicable add --in SLICE --analysis ANALYSIS --reason TEXT.",
-        )
-        for path, records, _, _ in scopes
-        for index, row in enumerate(_rows(records, "not_applicable"), start=1)
-        if isinstance(row, Mapping)
-        and not (isinstance(row.get("reason"), str) and row["reason"].strip())
-    ]
-
-
-def _exclusivity_defects(scopes, member):
-    analysis = member.name
-    verb = verb_name(analysis)
-    return [
-        Defect(
-            f"PartInvalid: {path}.records.{analysis} holds decisions and a not-applicable",
-            "A record scope holds either decisions of an analysis or a reasoned not-applicable of it, never both.",
-            f"Remove one of them: nwdes design {verb} remove --at N, or nwdes design not-applicable remove --at N.",
-        )
-        for path, records, _, _ in scopes
-        if _rows(records, analysis) and _not_applicable(records, analysis)
-    ]
+def _declared_slices(design, analysis):
+    """The identities of the slices that hold their own record of a slice member."""
+    slices = design.get("slices") if isinstance(design, Mapping) else None
+    if not isinstance(slices, Mapping):
+        return frozenset()
+    return frozenset(
+        identity
+        for identity, own in slices.items()
+        if isinstance(own, Mapping) and _declares(own.get(analysis))
+    )
 
 
 def _shared_records(scopes):
     return next((records for _, records, identity, _ in scopes if identity is None), {})
 
 
-def _covered_target(analysis, target, records, shared):
-    if _not_applicable(records, analysis) or _not_applicable(shared, analysis):
-        return True
+def _reason_given(row):
+    return isinstance(row.get("reason"), str) and bool(row["reason"].strip())
+
+
+def _matched_target(target, records, shared, analysis):
     return any(
         split_locator(row.get("locator"))[0] == target
         for source in (records, shared)
@@ -1546,136 +1384,335 @@ def _covered_target(analysis, target, records, shared):
     )
 
 
-def _target_coverage_defects(scopes, member):
+def _reason_subjects(scopes):
+    return [
+        RuleSubject(
+            "reason",
+            "not-applicable-row",
+            {"path": path, "index": index, "reason_given": _reason_given(row)},
+        )
+        for path, records, _, _ in scopes
+        for index, row in enumerate(_rows(records, "not_applicable"), start=1)
+        if isinstance(row, Mapping)
+    ]
+
+
+def _exclusivity_subjects(scopes, analysis):
+    return [
+        RuleSubject(
+            "record",
+            "analysis",
+            {
+                "path": path,
+                "analysis": analysis,
+                "verb": verb_name(analysis),
+                "decisions": _rows(records, analysis),
+                "reasoned": _not_applicable(records, analysis),
+            },
+        )
+        for path, records, _, _ in scopes
+    ]
+
+
+def _resolution_subjects(scopes, analysis, resolution):
+    return [
+        RuleSubject(
+            "record",
+            "site",
+            {
+                "path": path,
+                "analysis": analysis,
+                "verb": verb_name(analysis),
+                "index": index,
+                "locator": site[0],
+                "symbol": site[1],
+                "resolved": resolution.get(site) is True,
+            },
+        )
+        for path, records, _, _ in scopes
+        for index, row in enumerate(_rows(records, analysis), start=1)
+        if (site := _site(row)) is not None
+    ]
+
+
+def _record_subjects(scopes, resolution):
+    """Per analysis, in the order of ANALYSES: each scope's exclusivity, then each named locator's resolution."""
+    return [
+        subject
+        for analysis in ANALYSES
+        for subject in (
+            *_exclusivity_subjects(scopes, analysis),
+            *_resolution_subjects(scopes, analysis, resolution),
+        )
+    ]
+
+
+def _slice_exclusivity_subjects(design, scopes, analysis):
+    declared = _declared_slices(design, analysis)
+    return [
+        RuleSubject(
+            "slice",
+            "analysis",
+            {
+                "path": path,
+                "analysis": analysis,
+                "verb": verb_name(analysis),
+                "declared": identity in declared,
+                "reasoned": _not_applicable(records, analysis),
+            },
+        )
+        for path, records, identity, _ in scopes
+    ]
+
+
+def _target_subjects(scopes, member):
     analysis = member.name
     shared = _shared_records(scopes)
     return [
-        Defect(
-            f"MissingFact: {path} target {target} has no {analysis} decision",
-            f"Each code target of a slice needs a record of {analysis} or a reasoned not-applicable before the design closes.",
-            f"Record it with nwdes design {verb_name(analysis)} add --in {identity} {member.shape}, or nwdes design not-applicable add --in {identity} --analysis {analysis} --reason TEXT.",
+        RuleSubject(
+            "owed-target",
+            "analysis",
+            {
+                "path": path,
+                "analysis": analysis,
+                "shape": member.shape,
+                "identity": identity,
+                "target": target,
+                "records_exempt": bool(_not_applicable(records, analysis)),
+                "shared_exempt": bool(_not_applicable(shared, analysis)),
+                "matched": _matched_target(target, records, shared, analysis),
+            },
         )
         for path, records, identity, targets in scopes
         if identity is not None
         for target in targets
-        if not _covered_target(analysis, target, records, shared)
     ]
 
 
-def _design_coverage_defects(scopes, member):
+def _design_subjects(scopes, member):
     """A design with code targets owes one record or one reasoned not-applicable of each design-level analysis."""
     analysis = member.name
     if not any(targets for _, _, _, targets in scopes):
         return []
-    if any(
+    identity = next(identity for _, _, identity, targets in scopes if targets)
+    recorded = any(
         _rows(records, analysis) or _not_applicable(records, analysis)
         for _, records, _, _ in scopes
-    ):
-        return []
-    identity = next(identity for _, _, identity, targets in scopes if targets)
+    )
     return [
-        Defect(
-            f"MissingFact: design has no {analysis} record",
-            f"A design with code targets needs a record of {analysis} or a reasoned not-applicable before the design closes.",
-            f"Record it with nwdes design {verb_name(analysis)} add --in {identity} {member.shape}, or nwdes design not-applicable add --in {identity} --analysis {analysis} --reason TEXT.",
+        RuleSubject(
+            "owed-design",
+            "analysis",
+            {
+                "analysis": analysis,
+                "shape": member.shape,
+                "identity": identity,
+                "recorded": recorded,
+            },
         )
     ]
 
 
-def _resolution_defects(scopes, member, resolution):
+def _slice_subjects(design, scopes, member):
+    """A slice with a code target owes one decision of a slice member: its own record or a reasoned not-applicable in the slice or the shared record."""
+    analysis = member.name
+    declared = _declared_slices(design, analysis)
+    shared = _shared_records(scopes)
     return [
-        Defect(
-            f"PartInvalid: {path}.records.{member.name}[{index}] names {site[0]} and {site[1]}",
-            f"The locator {site[0]} and symbol {site[1]} do not resolve: the file must exist under the repository root, the line must lie within it and the symbol must occur in it.",
-            f"Correct the locator or symbol, or remove the row with nwdes design {verb_name(member.name)} remove --at {index}.",
+        RuleSubject(
+            "owed-slice",
+            "analysis",
+            {
+                "path": path,
+                "analysis": analysis,
+                "shape": member.shape,
+                "identity": identity,
+                "targets": targets,
+                "declared": identity in declared,
+                "records_exempt": bool(_not_applicable(records, analysis)),
+                "shared_exempt": bool(_not_applicable(shared, analysis)),
+            },
         )
-        for path, records, _, _ in scopes
-        for index, row in enumerate(_rows(records, member.name), start=1)
-        if (site := _site(row)) is not None and resolution.get(site) is not True
+        for path, records, identity, targets in scopes
+        if identity is not None and targets
     ]
 
 
-def _declares(value):
-    return isinstance(value, Mapping) and bool(value)
+def _owed_subjects(design, scopes, policy):
+    """What a size L design owes: a covering decision per code target, a design-level decision, and a slice decision."""
+    return [
+        *(
+            subject
+            for member in policy.covering("target")
+            for subject in _target_subjects(scopes, member)
+        ),
+        *(
+            subject
+            for member in policy.covering("design")
+            for subject in _design_subjects(scopes, member)
+        ),
+        *(
+            subject
+            for member in policy.covering("slice")
+            for subject in _slice_subjects(design, scopes, member)
+        ),
+    ]
 
 
-def _declared_slices(design, member):
-    """The identities of the slices that hold their own record of a slice member."""
-    slices = design.get("slices") if isinstance(design, Mapping) else None
-    if not isinstance(slices, Mapping):
-        return frozenset()
-    return frozenset(
-        identity
-        for identity, own in slices.items()
-        if isinstance(own, Mapping) and _declares(own.get(member.name))
+def _design_obligations(design, policy, resolution, size=None, *, rules):
+    """Each recorded analysis row resolves, and each scope holds its decisions or one reasoned not-applicable, never both.
+
+    Nothing is owed by a size S or M design: an analysis it does not record is no defect. A size L design
+    owes every analysis the policy covers: each code target a row of its target analyses (or a reasoned
+    not-applicable), the design a row of each design analysis, and each slice with a code target its
+    prefactoring. Each named locator and symbol must resolve (resolution maps the shell's answers), and
+    every blank reason is refused. Pure: the coverage rules of the flow pack run over the subjects listed here.
+    """
+    scopes = _scopes(design)
+    subjects = [
+        *_reason_subjects(scopes),
+        *_record_subjects(scopes, resolution),
+        *(
+            subject
+            for analysis in SLICE_MEMBERS
+            for subject in _slice_exclusivity_subjects(design, scopes, analysis)
+        ),
+    ]
+    if size == "L":
+        subjects.extend(_owed_subjects(design, scopes, policy))
+    return tuple(_word(failure) for failure in gate(rules, subjects))
+
+
+def _word(failure):
+    return _WORDING[failure.rule.refusal](failure.subject.facts)
+
+
+def _blank_reason_word(facts):
+    return Defect(
+        f"PartInvalid: {facts['path']}.records.not_applicable[{facts['index']}].reason",
+        "A reasoned not-applicable needs a non-empty reason; this one is blank.",
+        "Write the reason: nwdes design not-applicable add --in SLICE --analysis ANALYSIS --reason TEXT.",
     )
 
 
-def _slice_exclusivity_defects(design, scopes, member):
-    """A slice holds its declaration of a slice member or a reasoned not-applicable of it, never both."""
-    analysis = member.name
-    declared = _declared_slices(design, member)
-    return [
-        Defect(
-            f"PartInvalid: {path}.{analysis} holds a declaration and a not-applicable",
-            f"A slice holds either its {analysis} declaration or a reasoned not-applicable of {analysis}, never both.",
-            f"Remove one of them: nwdes design not-applicable remove --at N, or nwdes design {verb_name(analysis)} remove.",
-        )
-        for path, records, identity, _ in scopes
-        if identity in declared and _not_applicable(records, analysis)
-    ]
+def _analysis_exclusivity_word(facts):
+    analysis = facts["analysis"]
+    return Defect(
+        f"PartInvalid: {facts['path']}.records.{analysis} holds decisions and a not-applicable",
+        "A record scope holds either decisions of an analysis or a reasoned not-applicable of it, never both.",
+        f"Remove one of them: nwdes design {facts['verb']} remove --at N, or nwdes design not-applicable remove --at N.",
+    )
 
 
-def _slice_coverage_defects(design, scopes, member):
-    """A slice with a code target owes one decision of a slice member: its own record or a reasoned not-applicable in the slice or the shared record."""
-    analysis = member.name
-    declared = _declared_slices(design, member)
-    shared = _shared_records(scopes)
-    return [
-        Defect(
-            f"MissingFact: {path} targets {', '.join(targets)} have no {analysis} decision",
-            f"Each slice with a code target needs a record of {analysis} or a reasoned not-applicable before the design closes.",
-            f"Record it with nwdes {recording_verb(analysis)} --in {identity} {member.shape}, or nwdes design not-applicable add --in {identity} --analysis {analysis} --reason TEXT.",
-        )
-        for path, records, identity, targets in scopes
-        if identity is not None
-        and targets
-        and identity not in declared
-        and not _not_applicable(records, analysis)
-        and not _not_applicable(shared, analysis)
-    ]
+def _unresolved_site_word(facts):
+    locator, symbol, index = facts["locator"], facts["symbol"], facts["index"]
+    return Defect(
+        f"PartInvalid: {facts['path']}.records.{facts['analysis']}[{index}] names {locator} and {symbol}",
+        f"The locator {locator} and symbol {symbol} do not resolve: the file must exist under the repository root, the line must lie within it and the symbol must occur in it.",
+        f"Correct the locator or symbol, or remove the row with nwdes design {facts['verb']} remove --at {index}.",
+    )
 
 
-def _design_obligations(design, policy, resolution):
-    """Presence and existence of the analyses the policy covers, per record scope.
+def _slice_exclusivity_word(facts):
+    analysis = facts["analysis"]
+    return Defect(
+        f"PartInvalid: {facts['path']}.{analysis} holds a declaration and a not-applicable",
+        f"A slice holds either its {analysis} declaration or a reasoned not-applicable of {analysis}, never both.",
+        f"Remove one of them: nwdes design not-applicable remove --at N, or nwdes design {facts['verb']} remove.",
+    )
 
-    A scope holds at most one of an analysis's rows or its not-applicable. Every code target of
-    a slice has a row of each target-covered analysis, paired by path, or a not-applicable of it
-    in the slice or the shared record. When any slice has a code target, each design-covered
-    analysis has a row or a not-applicable in some scope, and each slice-covered member is
-    recorded once: by its slice, or by a not-applicable in the slice or the shared record; a slice
-    holds one of the two, never both. Each named locator and symbol must resolve (resolution maps
-    the shell's answers). Every not-applicable names a covered analysis.
-    """
-    scopes = _scopes(design)
-    targeted = policy.covering("target")
-    designed = policy.covering("design")
-    sliced = policy.covering("slice")
-    defects = [
-        *_unknown_analysis_defects(scopes, (*targeted, *designed, *sliced)),
-        *_blank_reason_defects(scopes),
-    ]
-    for member in (*targeted, *designed):
-        defects.extend(_exclusivity_defects(scopes, member))
-    for member in targeted:
-        defects.extend(_target_coverage_defects(scopes, member))
-        defects.extend(_resolution_defects(scopes, member, resolution))
-    for member in designed:
-        defects.extend(_design_coverage_defects(scopes, member))
-    for member in sliced:
-        defects.extend(_slice_exclusivity_defects(design, scopes, member))
-        defects.extend(_slice_coverage_defects(design, scopes, member))
-    return tuple(defects)
+
+def _target_coverage_word(facts):
+    analysis, identity, shape = facts["analysis"], facts["identity"], facts["shape"]
+    return Defect(
+        f"MissingFact: {facts['path']} target {facts['target']} has no {analysis} decision",
+        f"Each code target of a slice needs a record of {analysis} or a reasoned not-applicable before the design closes.",
+        f"Record it with nwdes design {verb_name(analysis)} add --in {identity} {shape}, or nwdes design not-applicable add --in {identity} --analysis {analysis} --reason TEXT.",
+    )
+
+
+def _design_coverage_word(facts):
+    analysis, identity, shape = facts["analysis"], facts["identity"], facts["shape"]
+    return Defect(
+        f"MissingFact: design has no {analysis} record",
+        f"A design with code targets needs a record of {analysis} or a reasoned not-applicable before the design closes.",
+        f"Record it with nwdes design {verb_name(analysis)} add --in {identity} {shape}, or nwdes design not-applicable add --in {identity} --analysis {analysis} --reason TEXT.",
+    )
+
+
+def _slice_coverage_word(facts):
+    analysis, identity, shape = facts["analysis"], facts["identity"], facts["shape"]
+    targets = ", ".join(facts["targets"])
+    return Defect(
+        f"MissingFact: {facts['path']} targets {targets} have no {analysis} decision",
+        f"Each slice with a code target needs a record of {analysis} or a reasoned not-applicable before the design closes.",
+        f"Record it with nwdes {recording_verb(analysis)} --in {identity} {shape}, or nwdes design not-applicable add --in {identity} --analysis {analysis} --reason TEXT.",
+    )
+
+
+def _uncovered_promise_word(facts):
+    return Defect(
+        "UncoveredPromise: " + facts["id"],
+        "No expectation row cites this public promise.",
+        "Cover every current public promise in the expectation rows.",
+    )
+
+
+def _missing_expectations_word(facts):
+    return Defect(
+        "MissingFact: expectations",
+        "No expectation set has been fixed.",
+        "Fix expectations before applying their verdicts.",
+    )
+
+
+def _expectation_without_verdict_word(facts):
+    return _invalid(
+        "examine.payload." + facts["id"],
+        "The expectation has no supplied verdict.",
+        how=EXAMINATION_RECORD_HOW,
+    )
+
+
+def _verdict_without_expectation_word(facts):
+    return _invalid(
+        "examine.payload." + facts["identity"],
+        "The verdict names no current expectation.",
+    )
+
+
+def _uncited_verdict_word(facts):
+    return uncited_verdict(facts["identity"])
+
+
+def _dangling_citation_word(facts):
+    return Defect(
+        "DanglingReference: examine.payload."
+        + facts["identity"]
+        + ".observations "
+        + facts["citation"],
+        "The verdict cites an observation not recorded in this examination draft.",
+        EXAMINATION_RECORD_HOW,
+    )
+
+
+_WORDING: Mapping[str, Callable[[Mapping[str, object]], Defect]] = MappingProxyType(
+    {
+        "blank-reason": _blank_reason_word,
+        "analysis-exclusivity": _analysis_exclusivity_word,
+        "unresolved-site": _unresolved_site_word,
+        "slice-exclusivity": _slice_exclusivity_word,
+        "target-coverage": _target_coverage_word,
+        "design-coverage": _design_coverage_word,
+        "slice-coverage": _slice_coverage_word,
+        "uncovered-promise": _uncovered_promise_word,
+        "missing-expectations": _missing_expectations_word,
+        "expectation-without-verdict": _expectation_without_verdict_word,
+        "verdict-without-expectation": _verdict_without_expectation_word,
+        "uncited-verdict": _uncited_verdict_word,
+        "dangling-citation": _dangling_citation_word,
+    }
+)
 
 
 def _is_prose_row(row, facts):
@@ -1778,8 +1815,12 @@ def prose_acceptance_row(promises, observation):
 def _acceptance_for_design(acceptance, design, product, facts, counters):
     """Each prose-only slice holds exactly one NotTested row; any other slice drops a prose row."""
     rows = dict(acceptance)
-    product_rows = {row["id"]: row for row in (product or EMPTY).get("slices", ())}
-    for identity, own in ((design or EMPTY).get("slices") or EMPTY).items():
+    product_rows = {
+        row["id"]: row for row in (product or _empty_owner.EMPTY).get("slices", ())
+    }
+    for identity, own in (
+        (design or _empty_owner.EMPTY).get("slices") or _empty_owner.EMPTY
+    ).items():
         product_row = product_rows.get(identity)
         if product_row is None:
             continue
@@ -1802,14 +1843,14 @@ def _acceptance_for_design(acceptance, design, product, facts, counters):
             rows[identity] = kept
         else:
             rows.pop(identity, None)
-    return freeze(rows), facts, counters
+    return _freeze_owner.freeze(rows), facts, counters
 
 
 _COVERAGE_TEST_LISTS = ("architectural_tests", "contract_tests")
 
 
 def _mapping(value):
-    return value if isinstance(value, Mapping) else EMPTY
+    return value if isinstance(value, Mapping) else _empty_owner.EMPTY
 
 
 def _sequence(value):
@@ -1923,15 +1964,54 @@ def owed_obligations(design, slice):
 
 
 def owed_obligation_texts(design, facts, slice):
-    """Each obligation key the slice owes, with the case text the refusal names for a record the slice owns.
+    """Each item the slice owes, as (line, details), in the order the bundle prints them.
 
-    A shared record's text stays in the architecture brief, so its key carries None. Pure.
+    The line is printed as it is. An own-slice key carries its text on the same line. A shared key is printed
+    alone, and its details, one per line, follow it: a shared law or test prints its own text facts under its
+    identity (its statement and treatment, or its obligation and observation), and a shared case or must-include
+    item prints its fact under its key. A finite law owes cases, not a key, so its identity line carries its
+    statement and reason. Every text is a fact the handoff validation already holds, so no item is invented. Pure.
     """
     index = {record["id"]: record for record, _ in _coverage_records(design)}
-    return tuple(
-        (key, None if scope is None else _obligation_text(index, facts, key))
-        for key, scope in owed_obligations(design, slice)
-    )
+    entries = []
+    headed = set()
+    for key, scope in owed_obligations(design, slice):
+        if scope is not None:
+            entries.append((f"{key} {_obligation_text(index, facts, key)}", ()))
+            continue
+        identity = key.partition("/")[0]
+        if identity not in headed:
+            headed.add(identity)
+            entries.append((identity, _shared_record_texts(facts, index[identity])))
+        if key != identity:
+            entries.append((key, (_obligation_text(index, facts, key),)))
+    return tuple(entries)
+
+
+def _shared_record_texts(facts, record):
+    """The text facts of one shared record, in print order.
+
+    A test gives its obligation and observation. A broad law gives its statement, then its treatment's domain,
+    shrinking, independent observation and falsifier. A finite law gives its statement and its reason.
+    """
+    texts = _mapping(facts)
+    treatment = _mapping(record.get("treatment"))
+    generator = _mapping(treatment.get("generator"))
+    if record["id"].startswith("T"):
+        names = (record.get("obligation"), record.get("observation"))
+    elif treatment.get("kind") == "Finite":
+        names = (record.get("statement"), treatment.get("reason"))
+    elif treatment.get("kind") == "Broad":
+        names = (
+            record.get("statement"),
+            generator.get("domain"),
+            generator.get("shrinking"),
+            treatment.get("independent_observation"),
+            treatment.get("falsifier"),
+        )
+    else:
+        names = ()
+    return tuple(texts.get(name, "") for name in names if isinstance(name, str))
 
 
 def _bound_keys(row, index, retained):
@@ -1995,7 +2075,7 @@ def _obligation_text(index, facts, key):
     texts = _mapping(facts)
     if case:
         return texts.get(case, case)
-    record = index.get(identity, EMPTY)
+    record = index.get(identity, _empty_owner.EMPTY)
     field = "obligation" if identity.startswith("T") else "statement"
     return texts.get(record.get(field), "")
 
@@ -2077,11 +2157,11 @@ def _generative_key(index, key):
 
 def _prose_withdrawals(previous, identity, built):
     """Notices for retained oracle fields that a slice made prose-only no longer carries."""
-    retained = ((previous.design or EMPTY).get("slices") or EMPTY).get(
-        identity
-    ) or EMPTY
-    retained_public = retained.get("public_oracle") or EMPTY
-    built_public = built.get("public_oracle") or EMPTY
+    retained = (
+        (previous.design or _empty_owner.EMPTY).get("slices") or _empty_owner.EMPTY
+    ).get(identity) or _empty_owner.EMPTY
+    retained_public = retained.get("public_oracle") or _empty_owner.EMPTY
+    built_public = built.get("public_oracle") or _empty_owner.EMPTY
     dropped = (
         *(name for name in _PROSE_FORBIDDEN if name in retained and name not in built),
         *(
@@ -2096,316 +2176,6 @@ def _prose_withdrawals(previous, identity, built):
         "HOW: a prose-only slice holds no oracle fields; name a machine-contract source "
         "file as a target to keep an oracle."
         for name in dropped
-    )
-
-
-@dataclass(frozen=True)
-class TableReference:
-    kind: str
-    identity: str
-    path: str
-
-
-@dataclass(frozen=True)
-class NormalizedInput:
-    value: object
-    absent_references: tuple[TableReference, ...] = ()
-
-
-def _normalized_value(spec, value):
-    """Normalize a subtree that cannot contain keyed references, without path bookkeeping."""
-    if value is None or isinstance(value, (str, int, float)):
-        return value
-    if spec is None:
-        return freeze(value)
-    if spec.kind == "choice" and isinstance(value, _MAPPINGS):
-        alternative = (
-            spec.index.get(value.get(spec.discriminator))
-            if isinstance(value.get(spec.discriminator), str)
-            else None
-        )
-        return _normalized_value(alternative, value)
-    if spec.kind == "array" and isinstance(value, (tuple, list)):
-        return tuple(_normalized_value(spec.members[0], child) for child in value)
-    if spec.kind == "record" and isinstance(value, _MAPPINGS):
-        return Record(
-            (name, _normalized_value(spec.index.get(name), child))
-            for name, child in value.items()
-            if name not in spec.allowed or not _absent(child)
-        )
-    return freeze(value)
-
-
-def normalize_input(spec, value, path=""):
-    """Normalize declared fields while retaining unknown keys and absent table targets."""
-    if spec is None or not spec.has_table_references:
-        return NormalizedInput(_normalized_value(spec, value))
-    if spec.kind == "choice" and isinstance(value, _MAPPINGS):
-        alternative = (
-            spec.index.get(value.get(spec.discriminator))
-            if isinstance(value.get(spec.discriminator), str)
-            else None
-        )
-        return normalize_input(alternative, value, path)
-    if spec.kind == "array" and isinstance(value, (tuple, list)):
-        children = tuple(
-            normalize_input(spec.members[0], child, f"{path}[{index}]")
-            for index, child in enumerate(value)
-        )
-        return NormalizedInput(
-            tuple(child.value for child in children),
-            tuple(
-                reference for child in children for reference in child.absent_references
-            ),
-        )
-    if spec.kind in ("record", "table") and isinstance(value, _MAPPINGS):
-
-        def member(pair):
-            name, child = pair
-            child_path = (path + "." + name).lstrip(".")
-            child_spec = (
-                spec.members[0] if spec.kind == "table" else spec.index.get(name)
-            )
-            declared = spec.kind == "table" or name in spec.allowed
-            if (
-                declared
-                and _absent(child)
-                and not (spec.kind == "table" and spec.total)
-            ):
-                omitted = (
-                    (TableReference(spec.key_reference, name, child_path),)
-                    if spec.kind == "table" and spec.key_reference
-                    else ()
-                )
-                return None, omitted
-            normalized = normalize_input(child_spec, child, child_path)
-            return (name, normalized.value), normalized.absent_references
-
-        children = tuple(map(member, value.items()))
-        return NormalizedInput(
-            Record(entry for entry, _ in children if entry is not None),
-            tuple(reference for _, references in children for reference in references),
-        )
-    return NormalizedInput(freeze(value))
-
-
-def _id_defects(prefix, value, path, why=None):
-    if _absent(value):
-        return ()
-    return (
-        ()
-        if isinstance(value, str)
-        and value.startswith(prefix)
-        and _IDENTITY.fullmatch(value)
-        else (
-            _invalid(
-                path,
-                why
-                if why is not None
-                else f"Expected an existing {prefix or 'record'} id, or omit id to create a record.",
-                id_kinds=(prefix,) if prefix != "F" else (),
-            ),
-        )
-    )
-
-
-def _check(spec, value, path, canonical=False, facts=EMPTY):
-    if isinstance(value, UnavailableInput):
-        return (value.defect,)
-    if spec.kind in (
-        "text",
-        "line",
-        "command",
-        "string",
-        "reference",
-        "draft_reference",
-        "obligation",
-        "prefix",
-    ):
-        if not isinstance(value, str):
-            return (_invalid(path, "Expected text."),)
-        if spec.kind == "text" and canonical:
-            if not _FACT_ID.fullmatch(value):
-                return (
-                    (_invalid(path, "Text contains NUL or invalid Unicode."),)
-                    if _INVALID_TEXT.search(value)
-                    else _id_defects("F", value, path)
-                )
-            if facts is None:
-                return ()
-            return (
-                ()
-                if value in facts
-                else (
-                    _ValueProblem(
-                        f"DanglingReference: {path}",
-                        f"Unknown fact {value}.",
-                        "Use a fact assigned by nwdes.",
-                        path,
-                    ),
-                )
-            )
-        if "\0" in value if value.isascii() else _INVALID_TEXT.search(value):
-            return (_invalid(path, "Text contains NUL or invalid Unicode."),)
-        if spec.kind == "draft_reference" and not any(
-            re.fullmatch(re.escape(prefix) + r"[1-9][0-9]*", value)
-            for prefix in spec.members
-        ):
-            return (_invalid(path, "Expected an assigned draft-local observation id."),)
-        if spec.kind == "obligation" and not _OBLIGATION_KEY.fullmatch(value):
-            return (
-                _invalid(
-                    path,
-                    "Expected an assigned obligation key: L<n>, L<n>/F<n> or T<n>.",
-                ),
-            )
-        if spec.kind == "reference" and not (
-            _IDENTITY.fullmatch(value) or (not spec.members and value == "observation")
-        ):
-            return (_invalid(path, "Expected an assigned record id."),)
-        if spec.kind == "prefix" and value and not _ADR_PREFIX.fullmatch(value):
-            return (
-                _invalid(
-                    path,
-                    "Use an uppercase ADR prefix with uppercase hyphen-separated segments, or the empty prefix.",
-                ),
-            )
-        if spec.kind in ("line", "command") and (
-            not value or value != value.strip() or _LINE_BOUNDARY.search(value)
-        ):
-            return (
-                _invalid(
-                    path,
-                    "Single-line field is empty, contains a line boundary, or has edge whitespace.",
-                ),
-            )
-        return ()
-    if spec.kind == "enum":
-        return (
-            () if value in spec.members else (_invalid(path, "Unknown enum spelling."),)
-        )
-    if spec.kind == "adr_status":
-        return (
-            ()
-            if isinstance(value, str) and re.fullmatch(ADR_STATUS_PATTERN, value)
-            else (_invalid(path, "Unknown enum spelling."),)
-        )
-    if spec.kind == "array":
-        if not isinstance(value, (list, tuple)):
-            return (_invalid(path, "Expected a list.", id_kinds=spec.id_kinds),)
-        return (
-            *(
-                (
-                    _invalid(
-                        path,
-                        "List requires at least one element.",
-                        id_kinds=spec.id_kinds,
-                    ),
-                )
-                if len(value) < spec.minimum
-                else ()
-            ),
-            *(
-                defect
-                for index, child in enumerate(value)
-                for defect in _check(
-                    spec.members[0], child, f"{path}[{index}]", canonical, facts
-                )
-            ),
-        )
-    if spec.kind == "choice":
-        if (
-            not isinstance(value, _MAPPINGS)
-            or not isinstance(value.get(spec.discriminator), str)
-            or value[spec.discriminator] not in spec.index
-        ):
-            return (
-                _invalid(
-                    path,
-                    "Expected one declared " + spec.discriminator + " alternative.",
-                    id_kinds=spec.id_kinds,
-                ),
-            )
-        alternative = spec.index[value[spec.discriminator]]
-        return _check(
-            alternative,
-            {
-                name: child
-                for name, child in value.items()
-                if name != spec.discriminator
-            },
-            path,
-            canonical,
-            facts,
-        )
-    if not isinstance(value, _MAPPINGS):
-        return (_invalid(path, "Expected an object.", id_kinds=spec.id_kinds),)
-    if spec.kind == "table":
-        return tuple(
-            defect
-            for name, child in value.items()
-            for defect in (
-                *(
-                    _id_defects(spec.key_shape, name, path + "." + name)
-                    if spec.key_shape
-                    else ()
-                ),
-                *_check(spec.members[0], child, path + "." + name, canonical, facts),
-            )
-        )
-    members = spec.index
-    allowed = spec.allowed
-    data = value._index if isinstance(value, Record) else value
-    return (
-        *(
-            (
-                _invalid(
-                    path + ".id",
-                    "Canonical record identity is missing.",
-                    True,
-                    (spec.identity,),
-                ),
-            )
-            if spec.identity and canonical and _absent(data.get("id"))
-            else _id_defects(spec.identity, data["id"], path + ".id")
-            if spec.identity and "id" in data
-            else ()
-        ),
-        *(
-            ()
-            if isinstance(value, Record) and value._index.keys() <= allowed
-            else tuple(
-                _invalid(path + "." + name, "Unknown field.")
-                for name in data
-                if name not in allowed
-            )
-        ),
-        *(
-            _invalid(
-                path + "." + name,
-                "List requires at least one element."
-                if members[name].kind == "array"
-                else "Required value is missing.",
-                _missing_kind(spec, members[name]),
-                members[name].id_kinds,
-            )
-            for name in spec.required_fields
-            if name not in data or _absent(data[name])
-        ),
-        *(
-            defect
-            for name, child in data.items()
-            if name in members and not _absent(child)
-            for defect in _check(
-                members[name], child, path + "." + name, canonical, facts
-            )
-        ),
-        *(
-            (_invalid(path, "Choose only one of " + ", ".join(spec.exclusive) + "."),)
-            if spec.exclusive
-            and sum(not _absent(data.get(name)) for name in spec.exclusive) > 1
-            else ()
-        ),
     )
 
 
@@ -2427,7 +2197,7 @@ def adr_body_units(row, path):
         )
         return UnavailableInput(problems[0]) if problems else value
 
-    return Record((name, unit(name)) for name in ADR_BODY_FIELDS)
+    return _record_owner.Record((name, unit(name)) for name in ADR_BODY_FIELDS)
 
 
 def adr_prefix_input(row):
@@ -2449,7 +2219,7 @@ FLAG_SPECS = (
     ("paradigm", DESIGN.index["paradigm"], "--paradigm"),
     ("observation", TEXT, "--observation"),
     ("oracle", LINE, "oracle"),
-    ("command", array(COMMAND), "verification"),
+    ("command", _spec_builders_owner.array(COMMAND), "verification"),
     ("report", LINE, "report"),
     ("mutants", LINE, "mutants"),
     ("stimulus", TEXT, "stimulus"),
@@ -2469,253 +2239,7 @@ def _flag_unit(spec, value, path):
             for index, child in enumerate(value)
         )
     problems = _check(spec, value, path)
-    return UnavailableInput(problems[0]) if problems else freeze(value)
-
-
-def issue(counters, kind):
-    number = counters.get(kind, 0) + 1
-    return f"{kind}{number}", Record((*counters.items(), (kind, number)))
-
-
-def intern(facts, counters, text):
-    existing = next(
-        (identity for identity, value in facts.items() if value == text), None
-    )
-    if existing:
-        return existing, facts, counters
-    identity, issued = issue(counters, "F")
-    return identity, Record((*facts.items(), (identity, text))), issued
-
-
-def _content(value):
-    if value is None or isinstance(value, (str, int)):
-        return value
-    if isinstance(value, Mapping):
-        return {
-            name: _content(child)
-            for name, child in value.items()
-            if name != "id" and child not in (None, (), [], EMPTY)
-        }
-    if isinstance(value, (tuple, list)):
-        return tuple(map(_content, value))
-    return value
-
-
-class InspectedFields(Record):
-    """Field units of a refused input, potentially including unavailable leaves."""
-
-
-def _prior_row(spec, child, previous, facts, content=None):
-    if not spec.has_ids or not isinstance(child, Mapping):
-        return None
-    if isinstance(previous, UnavailableInput):
-        return previous
-    if isinstance(child.get("id"), UnavailableInput):
-        return child["id"]
-    rows = previous if isinstance(previous, (tuple, list)) else ()
-    if child.get("id"):
-        return next(
-            (
-                entry
-                for entry in rows
-                if isinstance(entry, Mapping) and entry.get("id") == child["id"]
-            ),
-            None,
-        )
-    if spec.identity in ("D", "K"):
-        return None
-    meaning = _content(child) if content is None else content
-    if isinstance(child, InspectedFields):
-        missing = _unavailable(meaning)
-        if missing is not None:
-            return missing
-    if not isinstance(facts, (InspectedFields, UnavailableInput)):
-        return next(
-            (
-                entry
-                for entry in rows
-                if isinstance(entry, Mapping)
-                and _content(expanded(spec, entry, facts)) == meaning
-            ),
-            None,
-        )
-    candidates = tuple(
-        (entry, _content(expanded(spec, entry, facts)))
-        for entry in rows
-        if isinstance(entry, Mapping)
-    )
-    matched = next(
-        (
-            entry
-            for entry, content in candidates
-            if _unavailable(content) is None and content == meaning
-        ),
-        None,
-    )
-    return (
-        matched
-        if matched is not None
-        else next(
-            (
-                missing
-                for _, content in candidates
-                if (missing := _unavailable(content)) is not None
-            ),
-            None,
-        )
-    )
-
-
-def _retained_rows(value, previous, facts, spec=None):
-    if spec is not None and spec.identity in ("D", "K"):
-        return tuple((row, _content(row), index) for index, row in enumerate(value))
-    observations = {
-        facts[row["observation"]]: row["id"]
-        for row in (previous if isinstance(previous, (tuple, list)) else ())
-        if isinstance(row, Mapping)
-        and isinstance(facts, Mapping)
-        and isinstance(row.get("observation"), str)
-        and isinstance(facts.get(row["observation"]), str)
-        and isinstance(row.get("id"), str)
-    }
-
-    def content(row):
-        raw = _content(row)
-        return (
-            {
-                **raw,
-                "depends_on": tuple(
-                    observations.get(reference, reference)
-                    for reference in row["depends_on"]
-                ),
-            }
-            if isinstance(row, Mapping)
-            and isinstance(row.get("depends_on"), (tuple, list))
-            else raw
-        )
-
-    def retain(groups, indexed):
-        position, row = indexed
-        key = content(row)
-        match = next(
-            (
-                index
-                for index, (_, prior_key, _) in enumerate(groups)
-                if prior_key == key
-            ),
-            None,
-        )
-        if match is None:
-            return (*groups, (row, key, position))
-        prior, _, _ = groups[match]
-        if isinstance(row, Mapping) and row.get("id") and not prior.get("id"):
-            return tuple(
-                (row, key, position) if index == match else group
-                for index, group in enumerate(groups)
-            )
-        return groups
-
-    return reduce(retain, enumerate(value), ())
-
-
-@dataclass(frozen=True)
-class IdentityInspection:
-    path: str
-    invalid_paths: tuple[str, ...]
-
-    def child(self, suffix):
-        return IdentityInspection(self.path + suffix, self.invalid_paths)
-
-    def unavailable(self):
-        return bool(self.invalid_paths) and any(
-            path == self.path
-            or path.startswith(self.path + ".")
-            or path.startswith(self.path + "[")
-            for path in self.invalid_paths
-        )
-
-
-def _project_ids(spec, value, previous, facts, inspection):
-    """Resolve retained identities without issuing identities for new content."""
-    if not spec.has_ids or isinstance(previous, UnavailableInput):
-        return ()
-    if spec.kind == "choice":
-        alternative = (
-            spec.index.get(value.get(spec.discriminator))
-            if isinstance(value, Mapping)
-            and isinstance(value.get(spec.discriminator), str)
-            else None
-        )
-        return (
-            _project_ids(alternative, value, previous, facts, inspection)
-            if alternative
-            else _ids(spec, previous)
-        )
-    if spec.kind == "array":
-        if not isinstance(value, (tuple, list)):
-            return _ids(spec, previous)
-        child_spec = spec.members[0]
-        if any(
-            inspection.child(f"[{index}]").unavailable()
-            and not (
-                isinstance(child, Mapping)
-                and isinstance(child.get("id"), str)
-                and _IDENTITY.fullmatch(child["id"])
-            )
-            for index, child in enumerate(value)
-        ):
-            return _ids(spec, previous)
-        return tuple(
-            identity
-            for child, meaning, index in _retained_rows(
-                value, previous, facts, child_spec
-            )
-            for identity in _project_ids(
-                child_spec,
-                child,
-                _prior_row(child_spec, child, previous, facts, meaning),
-                facts,
-                inspection.child(f"[{index}]"),
-            )
-        )
-    if not isinstance(value, Mapping):
-        return _ids(spec, previous)
-    if spec.kind == "table":
-        return tuple(
-            identity
-            for name, child in value.items()
-            for identity in _project_ids(
-                spec.members[0],
-                child,
-                (previous or {}).get(name),
-                facts,
-                inspection.child("." + name),
-            )
-        )
-    identity = value.get("id") or (
-        (previous or {}).get("id") if spec.identity else None
-    )
-    return (
-        *(
-            (identity,)
-            if spec.identity
-            and isinstance(identity, str)
-            and not _id_defects(spec.identity, identity, "")
-            else ()
-        ),
-        *(
-            identity
-            for name, child_spec in spec.id_children
-            if name in value
-            for identity in _project_ids(
-                child_spec,
-                value[name],
-                (previous or {}).get(name),
-                facts,
-                inspection.child("." + name),
-            )
-        ),
-    )
+    return UnavailableInput(problems[0]) if problems else _freeze_owner.freeze(value)
 
 
 def _future_reference_checks(previous, kind, decoded):
@@ -2758,20 +2282,20 @@ def _future_reference_checks(previous, kind, decoded):
         if isinstance(current, UnavailableInput):
             return current
         if kind == "expectations" and name == "examination":
-            return Record(
+            return _record_owner.Record(
                 (identity, verdict)
                 for identity, verdict in current.items()
                 if identity in projected
             )
         if kind == "product" and name == "acceptance":
-            return Record(
+            return _record_owner.Record(
                 (identity, child)
                 for identity, child in current.items()
                 if identity in slices
             )
         if kind == "product" and name == "design" and current is not None:
-            slice_parts = current.get("slices", EMPTY)
-            return Record(
+            slice_parts = current.get("slices", _empty_owner.EMPTY)
+            return _record_owner.Record(
                 (
                     *(
                         (key, child)
@@ -2780,7 +2304,7 @@ def _future_reference_checks(previous, kind, decoded):
                     ),
                     (
                         "slices",
-                        Record(
+                        _record_owner.Record(
                             (identity, child)
                             for identity, child in slice_parts.items()
                             if identity in slices
@@ -2832,91 +2356,17 @@ def _future_reference_checks(previous, kind, decoded):
     )
 
 
-def _build(spec, value, previous, facts, counters):
-    if spec.kind == "text":
-        return intern(facts, counters, value)
-    if spec.kind in (
-        "line",
-        "command",
-        "string",
-        "reference",
-        "draft_reference",
-        "obligation",
-        "enum",
-        "prefix",
-        "adr_status",
-    ):
-        return value, facts, counters
-    if spec.kind == "choice":
-        alternative = spec.index[value[spec.discriminator]]
-        built, facts, counters = _build(
-            alternative,
-            value,
-            previous,
-            facts,
-            counters,
-        )
-        return (
-            Record(((spec.discriminator, value[spec.discriminator]), *built.items())),
-            facts,
-            counters,
-        )
-    if spec.kind == "array":
-        child_spec = spec.members[0]
-        retained = _retained_rows(value, previous, facts, child_spec)
-
-        def item(state, retained):
-            result, facts, counters = state
-            child, content, _ = retained
-            old = _prior_row(child_spec, child, previous, facts, content)
-            built, facts, counters = _build(child_spec, child, old, facts, counters)
-            return (*result, built), facts, counters
-
-        return reduce(item, retained, ((), facts, counters))
-    if spec.kind == "table":
-
-        def item(state, pair):
-            result, facts, counters = state
-            name, child = pair
-            built, facts, counters = _build(
-                spec.members[0], child, (previous or {}).get(name), facts, counters
-            )
-            return (*result, (name, built)), facts, counters
-
-        entries, facts, counters = reduce(item, value.items(), ((), facts, counters))
-        return Record(entries), facts, counters
-    identity = value.get("id") or (
-        (previous or {}).get("id") if spec.identity else None
-    )
-    if spec.identity and not identity:
-        identity, counters = issue(counters, spec.identity)
-    initial = (("id", identity),) if identity else ()
-
-    def member(state, pair):
-        result, facts, counters = state
-        name, child_spec = pair
-        if name not in value or _absent(value[name]):
-            return state
-        child, facts, counters = _build(
-            child_spec, value[name], (previous or {}).get(name), facts, counters
-        )
-        return (*result, (name, child)), facts, counters
-
-    entries, facts, counters = reduce(member, spec.members, (initial, facts, counters))
-    return Record(entries), facts, counters
-
-
 def _project_product_promises(payload, previous=None):
     """Describe the builder's retained/fresh IDs without issuing or interning."""
     product = previous.product if previous is not None else None
     if isinstance(product, UnavailableInput):
         return product
-    prior = (product or EMPTY).get("promises", ())
+    prior = (product or _empty_owner.EMPTY).get("promises", ())
     unavailable = _unavailable(prior)
     if unavailable is not None:
         return unavailable
-    facts = previous.facts if previous is not None else EMPTY
-    counters = previous.counters if previous is not None else EMPTY
+    facts = previous.facts if previous is not None else _empty_owner.EMPTY
+    counters = previous.counters if previous is not None else _empty_owner.EMPTY
     last = counters if isinstance(counters, UnavailableInput) else counters.get("P", 0)
 
     def retain(state, retained):
@@ -2927,12 +2377,15 @@ def _project_product_promises(payload, previous=None):
         old = _prior_row(PROMISE, row, prior, facts, content)
         if isinstance(old, UnavailableInput):
             return old
-        identity = row.get("id") or (old or EMPTY).get("id")
+        identity = row.get("id") or (old or _empty_owner.EMPTY).get("id")
         if identity:
-            return (*rows, Record((*row.items(), ("id", identity)))), last
+            return (*rows, _record_owner.Record((*row.items(), ("id", identity)))), last
         if isinstance(last, UnavailableInput):
             return last
-        return (*rows, Record((*row.items(), ("id", f"P{last + 1}")))), last + 1
+        return (
+            *rows,
+            _record_owner.Record((*row.items(), ("id", f"P{last + 1}"))),
+        ), last + 1
 
     result = reduce(
         retain,
@@ -3008,32 +2461,6 @@ def unauthorised_promise_retirement(previous, identity, amendment):
     )
 
 
-# A feature holds at most five product slices: the owner decision of 18 Nov 2026 (t-0565), which
-# counts slices and never lines. Change the limit here and nowhere else.
-PRODUCT_SLICE_LIMIT = 5
-
-
-def slice_ceiling_defect(slices):
-    """The refusal for one more product slice, or None while the feature holds fewer than the limit.
-
-    Existing handoffs keep every slice they hold: only an addition is judged here, never a read,
-    print or close.
-    """
-    held = len(slices)
-    if held < PRODUCT_SLICE_LIMIT:
-        return None
-    return Defect(
-        "PartInvalid: product.slices",
-        f"The feature already holds {held} product slices and a feature holds at most "
-        f"{PRODUCT_SLICE_LIMIT}; a feature needing more is returned as separate features of one "
-        "epic, never as more slices, because a slice must be judged by a reviewer in one short pass.",
-        "Tell the human that this request needs a split and propose the split into separate "
-        "features of one epic as a proposal the human decides; record nothing until they answer. "
-        "Then run this once for each new feature: nwdes feature new --feature <new-feature> "
-        "--epic <epic> --request '<outcome>' --size S --value '<value>'",
-    )
-
-
 def slice_promise_problems(row, known, path):
     references = row.get("promises", ())
     how = (
@@ -3105,42 +2532,6 @@ def _product_promise_problems(payload, previous):
     )
 
 
-def _ids(spec, value):
-    if not spec.has_ids or value is None or isinstance(value, UnavailableInput):
-        return ()
-    if spec.kind == "choice":
-        alternative = (
-            spec.index.get(value.get(spec.discriminator))
-            if isinstance(value, Mapping)
-            and isinstance(value.get(spec.discriminator), str)
-            else None
-        )
-        return _ids(alternative, value) if alternative is not None else ()
-    if spec.kind == "array":
-        if not isinstance(value, (tuple, list)):
-            return ()
-        return tuple(
-            identity for child in value for identity in _ids(spec.members[0], child)
-        )
-    if not isinstance(value, Mapping):
-        return ()
-    if spec.kind == "table":
-        return tuple(
-            identity
-            for child in value.values()
-            for identity in _ids(spec.members[0], child)
-        )
-    return (
-        *((value["id"],) if spec.identity and isinstance(value.get("id"), str) else ()),
-        *(
-            identity
-            for name, child_spec in spec.id_children
-            if name in value
-            for identity in _ids(child_spec, value[name])
-        ),
-    )
-
-
 def _record_ids(handoff):
     return (
         *_ids(PRODUCT, handoff.product),
@@ -3164,24 +2555,13 @@ def slice_ids(handoff):
 
 
 @dataclass(frozen=True)
-class _ReferenceTargets:
-    """Lookup units retain failed producers rather than inventing empty namespaces."""
-
-    known: frozenset[str]
-    slices: tuple[str, ...] | None
-    unproduced_kinds: tuple[str, ...] = ()
-    blocked: frozenset[str] = frozenset()
-    defects: tuple[Defect, ...] = ()
-
-
-@dataclass(frozen=True)
 class HandoffInput:
     """Keep produced identity units even when unrelated input checks refuse."""
 
     result: Built[Handoff] | Refused
     references: _ReferenceTargets | None
-    raw: Record | None = None
-    problems: Record = EMPTY
+    raw: _record_owner.Record | None = None
+    problems: _record_owner.Record = _empty_owner.EMPTY
 
     def part(self, name):
         if isinstance(self.result, Built):
@@ -3215,11 +2595,15 @@ class HandoffInput:
             )
         spec = CANONICAL_SCHEMAS.get(name)
         if value is None and name not in ("request", "work"):
-            return EMPTY if spec is not None and spec.kind == "table" else None
+            return (
+                _empty_owner.EMPTY
+                if spec is not None and spec.kind == "table"
+                else None
+            )
         return _field_units(spec, value, name, self.problems)
 
     def record_parts(self):
-        return Record(
+        return _record_owner.Record(
             (name, self.part(name))
             for name in (
                 "facts",
@@ -3229,201 +2613,9 @@ class HandoffInput:
                 "expectations",
                 "charter",
                 "examination",
+                "outside",
             )
         )
-
-
-def _field_units(spec, value, path, problems):
-    """Project cached producer outcomes, reusing every unaffected immutable subtree."""
-    problem = problems.get(path)
-    if problem is not None:
-        return UnavailableInput(problem)
-    if not any(
-        name.startswith(path + ".") or name.startswith(path + "[") for name in problems
-    ):
-        return value
-    if spec is not None and spec.kind == "choice":
-        alternative = spec.index.get(value.get(spec.discriminator))
-        return _field_units(alternative, value, path, problems)
-    if isinstance(value, (tuple, list)):
-        child_spec = spec.members[0] if spec is not None else None
-        return tuple(
-            _field_units(child_spec, child, f"{path}[{index}]", problems)
-            for index, child in enumerate(value)
-        )
-    if isinstance(value, Mapping):
-
-        def child_spec(name):
-            if spec is None:
-                return None
-            return spec.members[0] if spec.kind == "table" else spec.index.get(name)
-
-        absent = (
-            (*spec.required_fields, *(("id",) if spec.identity else ()))
-            if spec is not None and spec.kind == "record"
-            else tuple(
-                name[len(path) + 1 :]
-                for name in problems
-                if name.startswith(path + ".")
-                and "." not in name[len(path) + 1 :]
-                and "[" not in name[len(path) + 1 :]
-            )
-        )
-        return InspectedFields(
-            (
-                *(
-                    (
-                        name,
-                        _field_units(
-                            child_spec(name), child, path + "." + name, problems
-                        ),
-                    )
-                    for name, child in value.items()
-                ),
-                *(
-                    (name, UnavailableInput(problems[path + "." + name]))
-                    for name in absent
-                    if name not in value and path + "." + name in problems
-                ),
-            )
-        )
-    return value
-
-
-def _unavailable(value):
-    if isinstance(value, UnavailableInput):
-        return value
-    children = (
-        value.values()
-        if isinstance(value, Mapping)
-        else value
-        if isinstance(value, (tuple, list))
-        else ()
-    )
-    return next(
-        (missing for child in children if (missing := _unavailable(child)) is not None),
-        None,
-    )
-
-
-def _reference_available(identity, targets):
-    """A negative lookup needs its namespace; a unique known id needs only its own unit."""
-    return identity not in targets.blocked and (
-        identity in targets.known
-        or identity == "observation"
-        or not identity.startswith(targets.unproduced_kinds)
-    )
-
-
-def _reference_known(spec, group, identity, targets):
-    if group in ("depends_on", "slices"):
-        return targets.slices is not None and identity in targets.slices
-    if spec.members:
-        return identity in targets.known and identity.startswith(spec.members)
-    return identity == "observation" or identity in targets.known
-
-
-def _table_reference_defects(references, targets):
-    def inspect(reference):
-        scalar = checked(
-            reference.identity, _check(REFERENCE, reference.identity, reference.path)
-        )
-        if isinstance(scalar, Refused):
-            return scalar.defects
-        if scalar.value.startswith(reference.kind) and not _reference_available(
-            scalar.value, targets
-        ):
-            return ()
-        identities = targets.slices if reference.kind == "S" else targets.known
-        return (
-            (
-                Defect(
-                    f"DanglingReference: {reference.path}",
-                    f"Unknown {reference.kind} target {reference.identity}.",
-                    "Use an identity assigned by nwdes for this keyed part.",
-                ),
-            )
-            if not scalar.value.startswith(reference.kind)
-            or (identities is not None and scalar.value not in identities)
-            else ()
-        )
-
-    return tuple(defect for reference in references for defect in inspect(reference))
-
-
-def _references(spec, value, targets, path=""):
-    if not spec.has_references or value is None:
-        return ()
-    if spec.kind == "choice":
-        if (
-            isinstance(value, Mapping)
-            and isinstance(value.get(spec.discriminator), str)
-            and value[spec.discriminator] in spec.index
-        ):
-            return _references(
-                spec.index[value[spec.discriminator]], value, targets, path
-            )
-        return ()
-    if spec.kind == "array":
-        return (
-            tuple(
-                defect
-                for index, child in enumerate(value)
-                for defect in _references(
-                    spec.members[0], child, targets, f"{path}[{index}]"
-                )
-            )
-            if isinstance(value, (tuple, list))
-            else ()
-        )
-    if not isinstance(value, Mapping):
-        return ()
-    if spec.kind == "table":
-        return (
-            *_table_reference_defects(
-                tuple(
-                    TableReference(spec.key_reference, name, path + "." + name)
-                    for name in value
-                ),
-                targets,
-            ),
-            *(
-                defect
-                for name, child in value.items()
-                for defect in _references(
-                    spec.members[0], child, targets, path + "." + name
-                )
-            ),
-        )
-    local = tuple(
-        Defect(
-            f"DanglingReference: {path}.{name}.{identity}",
-            f"Unknown reference {identity}.",
-            "Use identities already assigned by nwdes.",
-        )
-        for name in spec.reference_fields
-        if isinstance(value.get(name), (tuple, list))
-        for index, raw in enumerate(value[name])
-        for scalar in (
-            checked(
-                raw,
-                _check(spec.index[name].members[0], raw, f"{path}.{name}[{index}]"),
-            ),
-        )
-        if isinstance(scalar, Built)
-        for identity in (scalar.value,)
-        if _reference_available(identity, targets)
-        if not _reference_known(spec.index[name].members[0], name, identity, targets)
-    )
-    nested = tuple(
-        defect
-        for name, child_spec in spec.reference_children
-        if name in value
-        for defect in _references(
-            child_spec, value[name], targets, (path + "." + name).lstrip(".")
-        )
-    )
-    return (*local, *nested)
 
 
 def validate(handoff: Handoff):
@@ -3440,61 +2632,13 @@ def validate(handoff: Handoff):
     )
 
 
-def _fact_references(spec, value):
-    if value is None or not spec.has_text:
-        return ()
-    if spec.kind == "text":
-        return (value,)
-    if spec.kind == "choice":
-        return _fact_references(spec.index[value[spec.discriminator]], value)
-    if spec.kind in ("array", "table"):
-        children = value.values() if spec.kind == "table" else value
-        return tuple(
-            identity
-            for child in children
-            for identity in _fact_references(spec.members[0], child)
-        )
-    if spec.kind == "record":
-        return tuple(
-            identity
-            for name, child_spec in spec.text_children
-            if name in value
-            for identity in _fact_references(child_spec, value[name])
-        )
-    return ()
-
-
-def _prune(handoff, **changes):
-    """Prune the requested projection before constructing its canonical identity index."""
-    referenced = {
-        identity
-        for name, spec in CANONICAL_PARTS
-        for identity in _fact_references(
-            spec, changes.get(name, getattr(handoff, name))
-        )
-    }
-    source_facts = changes.get("facts", handoff.facts)
-    facts = Record(
-        (identity, freeze(text))
-        for identity, text in source_facts.items()
-        if identity in referenced
-    )
-    if (
-        not changes
-        and len(facts) == len(source_facts)
-        and all(facts[identity] is text for identity, text in source_facts.items())
-    ):
-        return handoff
-    return replace(handoff, **{**changes, "facts": facts})
-
-
 def build_scope(kind, identity=None):
     if kind == "Project":
         return Built(Project())
     if (
         kind not in ("Feature", "Epic")
         or not isinstance(identity, str)
-        or not _SCOPE_ID.fullmatch(identity)
+        or not IDENTIFIER.fullmatch(identity)
     ):
         return checked(
             None,
@@ -3514,7 +2658,9 @@ def new(request, scope, size, value):
     )
     if defects:
         return checked(None, defects)
-    request_id, facts, counters = intern(EMPTY, EMPTY, request)
+    request_id, facts, counters = intern(
+        _empty_owner.EMPTY, _empty_owner.EMPTY, request
+    )
     work, facts, counters = _build(
         WORK, {"size": size, "value": value}, None, facts, counters
     )
@@ -3575,333 +2721,9 @@ def prepare_feature(previous, request, scope, size, value):
     )
 
 
-def _record_locations(spec, value, path, owner=""):
-    if not spec.has_ids or value is None:
-        return ()
-    if spec.kind == "choice":
-        alternative = (
-            spec.index.get(value.get(spec.discriminator))
-            if isinstance(value, Mapping)
-            and isinstance(value.get(spec.discriminator), str)
-            else None
-        )
-        return _record_locations(alternative, value, path, owner) if alternative else ()
-    if spec.kind == "array":
-        return tuple(
-            location
-            for index, child in enumerate(
-                value if isinstance(value, (tuple, list)) else ()
-            )
-            for location in _record_locations(
-                spec.members[0], child, f"{path}[{index}]", path
-            )
-        )
-    if not isinstance(value, Mapping):
-        return ()
-    if spec.kind == "table":
-        return tuple(
-            location
-            for name, child in value.items()
-            for location in _record_locations(spec.members[0], child, path + "." + name)
-        )
-    identity = value.get("id")
-    identified = (
-        spec.identity
-        and isinstance(identity, str)
-        and not _id_defects(spec.identity, identity, path)
-    )
-    stem = owner + "." + identity if identified else path
-    return (
-        *(((identity, owner or path, path),) if identified else ()),
-        *(
-            location
-            for name, child_spec in spec.id_children
-            if name in value
-            for location in _record_locations(
-                child_spec, value[name], stem + "." + name
-            )
-        ),
-    )
-
-
-def _handoff_locations(handoff):
-    return tuple(
-        location
-        for name, spec in CANONICAL_PARTS
-        for location in _record_locations(spec, getattr(handoff, name), name)
-    )
-
-
-def _has_retained_id(spec, value, known):
-    if not spec.has_ids or value is None:
-        return False
-    if spec.kind == "array":
-        return isinstance(value, (tuple, list)) and any(
-            _has_retained_id(spec.members[0], child, known) for child in value
-        )
-    if not isinstance(value, Mapping):
-        return False
-    if spec.kind == "choice":
-        alternative = (
-            spec.index.get(value.get(spec.discriminator))
-            if isinstance(value.get(spec.discriminator), str)
-            else None
-        )
-        return alternative is not None and _has_retained_id(alternative, value, known)
-    if spec.kind == "table":
-        return any(
-            _has_retained_id(spec.members[0], child, known) for child in value.values()
-        )
-    if spec.identity and "id" in value:
-        identity = value["id"]
-        return (
-            isinstance(identity, str)
-            and not _id_defects(spec.identity, identity, "")
-            and identity in known
-        )
-    return any(
-        _has_retained_id(child_spec, value[name], known)
-        for name, child_spec in spec.id_children
-        if name in value
-    )
-
-
-def _mentions_id_kinds(spec, value, kinds):
-    if not spec.has_references or value is None:
-        return False
-    if spec.kind == "array":
-        return isinstance(value, (tuple, list)) and any(
-            _mentions_id_kinds(spec.members[0], child, kinds) for child in value
-        )
-    if not isinstance(value, Mapping):
-        return False
-    if spec.kind == "choice":
-        alternative = (
-            spec.index.get(value.get(spec.discriminator))
-            if isinstance(value.get(spec.discriminator), str)
-            else None
-        )
-        return alternative is not None and _mentions_id_kinds(alternative, value, kinds)
-    if spec.kind == "table":
-        return (
-            spec.key_reference in kinds
-            and any(not _check(REFERENCE, identity, "") for identity in value)
-        ) or any(
-            _mentions_id_kinds(spec.members[0], child, kinds)
-            for child in value.values()
-        )
-    return any(
-        isinstance(identity, str)
-        and identity.startswith(kinds)
-        and not _check(spec.index[name].members[0], identity, "")
-        for name in spec.reference_fields
-        if isinstance(value.get(name), (tuple, list))
-        for identity in value[name]
-    ) or any(
-        _mentions_id_kinds(child_spec, value[name], kinds)
-        for name, child_spec in spec.reference_children
-        if name in value
-    )
-
-
-def _ownership_defects(spec, value, previous, path, shape_errors=()):
-    references = _prior_references(previous)
-    known = (
-        references.known - references.blocked if references is not None else frozenset()
-    )
-    if not _has_retained_id(spec, value, known):
-        return ()
-    if shape_errors:
-        value = _field_units(
-            spec,
-            value,
-            path,
-            Record(
-                (problem.path, problem)
-                for problem in shape_errors
-                if isinstance(problem, _ValueProblem)
-            ),
-        )
-
-    def owned(current_spec, current, old, site):
-        if (
-            not current_spec.has_ids
-            or current is None
-            or isinstance(old, UnavailableInput)
-        ):
-            return ()
-        if current_spec.kind == "choice":
-            alternative = (
-                current_spec.index.get(current.get(current_spec.discriminator))
-                if isinstance(current, Mapping)
-                and isinstance(current.get(current_spec.discriminator), str)
-                else None
-            )
-            return owned(alternative, current, old, site) if alternative else ()
-        if current_spec.kind == "array":
-            return tuple(
-                defect
-                for index, child in enumerate(
-                    current if isinstance(current, (tuple, list)) else ()
-                )
-                for defect in owned(
-                    current_spec.members[0],
-                    child,
-                    _prior_row(current_spec.members[0], child, old, previous.facts),
-                    f"{site}[{index}]",
-                )
-            )
-        if not isinstance(current, Mapping):
-            return ()
-        if (
-            current_spec.identity
-            and "id" in current
-            and (
-                not isinstance(current["id"], str)
-                or _id_defects(current_spec.identity, current["id"], "")
-                or current["id"] not in known
-            )
-        ):
-            return ()
-        if current_spec.kind == "table":
-            return tuple(
-                defect
-                for name, child in current.items()
-                for defect in owned(
-                    current_spec.members[0],
-                    child,
-                    (old or {}).get(name),
-                    site + "." + name,
-                )
-            )
-        local = (
-            (
-                Defect(
-                    f"DanglingReference: {site}.id",
-                    f"Id {current['id']} does not belong to this retained parent and list.",
-                    "Return this refusal to the same author for a complete corrected "
-                    "envelope. An id belongs only to the list and retained parent that issued "
-                    "it: to carry this id, return its record in that same list under that same "
-                    "parent; for a new record here, omit its id so nwdes assigns one. A parent "
-                    "record without its own id is retained by its complete expanded content, "
-                    "not its path alone; ids are ignored, absent/empty "
-                    "optional values are normalized, and list order is content. Changing a "
-                    "model property statement, atoms, assumptions, mutants or other model "
-                    "content loses that parent match, so old nested mutant ids cannot be "
-                    "carried under it. To retain those ids, restore the complete previous "
-                    "model content under the same owning list. For an intentional model "
-                    "replacement, keep the revised model and omit all of its old nested ids "
-                    "so nwdes can assign new ones. Never invent ids, edit the envelope in the "
-                    "host, or change unrelated records.",
-                ),
-            )
-            if current_spec.identity
-            and isinstance(current.get("id"), str)
-            and current["id"] in known
-            and (old or {}).get("id") != current["id"]
-            else ()
-        )
-        return (
-            *local,
-            *(
-                defect
-                for name, child_spec in current_spec.id_children
-                if name in current
-                for defect in owned(
-                    child_spec, current[name], (old or {}).get(name), site + "." + name
-                )
-            ),
-        )
-
-    return owned(
-        spec,
-        value,
-        getattr(previous, path, None),
-        path,
-    )
-
-
-def _identity_defects(spec, value, references, path):
-    previous = references.known
-    if not spec.has_ids:
-        return ()
-    if (
-        spec.kind == "choice"
-        and isinstance(value, Mapping)
-        and isinstance(value.get(spec.discriminator), str)
-        and value.get(spec.discriminator) in spec.index
-    ):
-        return _identity_defects(
-            spec.index[value[spec.discriminator]], value, references, path
-        )
-    if spec.kind == "array" and isinstance(value, (tuple, list)):
-        conflicts = tuple(
-            Defect(
-                f"InconsistentFacts: {path}[{first}], {path}[{index}]",
-                f"The same existing id {child['id']} carries different content.",
-                "Supply one content for each existing id.",
-            )
-            for index, child in enumerate(value)
-            if isinstance(child, Mapping)
-            and isinstance(child.get("id"), str)
-            and child["id"] in previous
-            and _reference_available(child["id"], references)
-            for first, earlier in enumerate(value[:index])
-            if isinstance(earlier, Mapping)
-            and earlier.get("id") == child["id"]
-            and _content(earlier) != _content(child)
-        )
-        return (
-            *conflicts,
-            *(
-                defect
-                for index, child in enumerate(value)
-                for defect in _identity_defects(
-                    spec.members[0], child, references, f"{path}[{index}]"
-                )
-            ),
-        )
-    if spec.kind == "table" and isinstance(value, Mapping):
-        return tuple(
-            defect
-            for name, child in value.items()
-            for defect in _identity_defects(
-                spec.members[0], child, references, path + "." + name
-            )
-        )
-    if spec.kind == "record" and isinstance(value, Mapping):
-        local = (
-            (
-                Defect(
-                    f"DanglingReference: {path}.id",
-                    f"The role cannot invent id {value['id']}.",
-                    "Omit id to create a record or use an existing id.",
-                ),
-            )
-            if spec.identity
-            and isinstance(value.get("id"), str)
-            and not _id_defects(spec.identity, value["id"], path + ".id")
-            and value["id"] not in previous
-            and _reference_available(value["id"], references)
-            else ()
-        )
-        return (
-            *local,
-            *(
-                defect
-                for name, child_spec in spec.id_children
-                if name in value
-                for defect in _identity_defects(
-                    child_spec, value[name], references, path + "." + name
-                )
-            ),
-        )
-    return ()
-
-
 ENVELOPE_FIELDS = record(
     ("outcome", "diagnostic"),
-    outcome=enum("accepted", "rejected", "indeterminate"),
+    outcome=_spec_builders_owner.enum("accepted", "rejected", "indeterminate"),
     diagnostic=STRING,
 )
 
@@ -3939,7 +2761,9 @@ def _not_accepted_remedy(kind):
     return "Resolve the role's diagnostic, record corrected values with its verbs and close with --outcome accepted."
 
 
-def inspect_output(kind, data, *, policy=None, resolution=EMPTY):
+def inspect_output(  # noqa: PLR0913 - the coverage rule values are a declared input the design decision reads as a value
+    kind, data, *, policy=None, resolution=_empty_owner.EMPTY, size=None, rules
+):
     parsed = parse_json(data, kind)
     if isinstance(parsed, Refused):
         return RoleInput(None, None, parsed.defects)
@@ -4002,7 +2826,9 @@ def inspect_output(kind, data, *, policy=None, resolution=EMPTY):
             ),
             *(_design_requirements(normalized.value) if kind == "design" else ()),
             *(
-                _design_obligations(normalized.value, policy, resolution)
+                _design_obligations(
+                    normalized.value, policy, resolution, size, rules=rules
+                )
                 if kind == "design" and policy is not None
                 else ()
             ),
@@ -4120,6 +2946,45 @@ def _expectation_row_problems(previous, payload):
     return tuple(problems)
 
 
+SOURCE_PACKAGES = (
+    "nwcore",
+    "nwdes",
+    "nwexpress",
+    "nwuiexpress",
+    "nwwork",
+    "codefact",
+    "nwave_ai",
+)
+
+
+def source_blind_row_problems(values):
+    """The refusal of a row whose text or lacuna names repository source (A30): the examiner judges from the user's side.
+
+    A path, a production symbol, a test id or a repository module in the row's text or lacuna points the examination at
+    the implementation; the verb refuses it when the PO adds the row, one defect per field that names source. Pure.
+    """
+    problems = []
+    for name in ("text", "lacuna"):
+        value = values.get(name)
+        found = (
+            _source_leaks_owner.source_leaks(value, SOURCE_PACKAGES)
+            if isinstance(value, str)
+            else ()
+        )
+        if found:
+            problems.append(
+                Defect(
+                    "SourceBlind: --" + name,
+                    f"The expectation's --{name} names repository source: {', '.join(found)}. "
+                    "WHY: the examiner judges from the user's side and reads no source; a row that names a path, a symbol, "
+                    "a test id or a module points the examination at the implementation (ADR-CORE-004 A30).",
+                    f"Restate --{name} as the behaviour a user sees, without the file, folder, symbol, module or test name, "
+                    "then rerun nwdes expectations row add with the restated text.",
+                )
+            )
+    return tuple(problems)
+
+
 def _same(value):
     return value
 
@@ -4132,15 +2997,15 @@ def _row_rewritten(identity):
     )
 
 
-def _expectation_coverage(previous, decoded):
+def _expectation_subjects(previous, decoded):
     """Coverage reads each public promise and every produced citing list."""
     if decoded.outcome != "accepted":
-        return ()
+        return []
     payload = _field_units(
         EXPECTATIONS,
         decoded.payload,
         "expectations",
-        Record(
+        _record_owner.Record(
             (problem.path, problem)
             for problem in decoded.shape_errors
             if isinstance(problem, _ValueProblem)
@@ -4148,26 +3013,29 @@ def _expectation_coverage(previous, decoded):
     )
     product = previous.product
     if not isinstance(payload, Mapping) or not isinstance(product, Mapping):
-        return ()
+        return []
     rows = payload.get("rows", ())
     promises = product.get("promises", ())
     if not isinstance(rows, (tuple, list)) or not isinstance(promises, (tuple, list)):
-        return ()
+        return []
     if any(
         not isinstance(row, Mapping)
         or _unavailable(row.get("promises", ())) is not None
         for row in rows
     ):
-        return ()
+        return []
     cited = frozenset(identity for row in rows for identity in row.get("promises", ()))
-    return tuple(
-        Defect(
-            "UncoveredPromise: " + promise["id"],
-            "No expectation row cites this public promise.",
-            "Cover every current public promise in the expectation rows.",
-        )
+    return [
+        RuleSubject("promise", "promise", {"id": promise["id"], "cited": cited})
         for promise in promises
-        if _unavailable(promise) is None and promise["id"] not in cited
+        if _unavailable(promise) is None
+    ]
+
+
+def _expectation_coverage(previous, decoded, *, rules):
+    return tuple(
+        _word(failure)
+        for failure in gate(rules, _expectation_subjects(previous, decoded))
     )
 
 
@@ -4188,14 +3056,14 @@ def uncited_verdict(expectation):
 
 def examination_verdicts(payload):
     observations = {row["id"]: row["text"] for row in payload["observations"]}
-    return Record(
-        (expectation, Record(_published_fields(verdict, observations)))
+    return _record_owner.Record(
+        (expectation, _record_owner.Record(_published_fields(verdict, observations)))
         for expectation, verdict in payload["verdicts"].items()
     )
 
 
 def _published_fields(verdict, observations):
-    if verdict.get("verdict") == "not_examined":
+    if verdict.get("verdict") == "not_examined" and "observations" not in verdict:
         return tuple(verdict.items())
     return (
         *((name, value) for name, value in verdict.items() if name != "observations"),
@@ -4210,10 +3078,10 @@ def _published_fields(verdict, observations):
     )
 
 
-def examination_observation_problems(payload):
-    verdicts = payload.get("verdicts", EMPTY)
+def _observation_subjects(payload):
+    verdicts = payload.get("verdicts", _empty_owner.EMPTY)
     if not isinstance(verdicts, Mapping):
-        return ()
+        return []
     observations = payload.get("observations", ())
     recorded = (
         frozenset(
@@ -4224,46 +3092,45 @@ def examination_observation_problems(payload):
         if isinstance(observations, (tuple, list))
         else None
     )
-    return (
+    return [
         *(
-            uncited_verdict(identity)
+            RuleSubject(
+                "examination",
+                "verdict",
+                {
+                    "identity": identity,
+                    "unexamined": verdict.get("verdict") == "not_examined",
+                    "cited": bool(verdict.get("observations")),
+                },
+            )
             for identity, verdict in verdicts.items()
             if isinstance(verdict, Mapping)
-            and verdict.get("verdict") != "not_examined"
-            and not verdict.get("observations")
         ),
         *(
-            Defect(
-                "DanglingReference: examine.payload."
-                + identity
-                + ".observations "
-                + citation,
-                "The verdict cites an observation not recorded in this examination draft.",
-                EXAMINATION_RECORD_HOW,
+            RuleSubject(
+                "examination",
+                "citation",
+                {"identity": identity, "citation": citation, "recorded": recorded},
             )
             for identity, verdict in verdicts.items()
             if recorded is not None and isinstance(verdict, Mapping)
             for citation in verdict.get("observations", ())
-            if isinstance(citation, str) and citation not in recorded
+            if isinstance(citation, str)
         ),
+    ]
+
+
+def examination_observation_problems(payload, *, rules):
+    return tuple(
+        _word(failure) for failure in gate(rules, _observation_subjects(payload))
     )
 
 
-def _examination_problems(previous, decoded):
+def _examination_subjects(previous, decoded):
     fixed = previous.expectations
-    missing_set = (
-        (
-            Defect(
-                "MissingFact: expectations",
-                "No expectation set has been fixed.",
-                "Fix expectations before applying their verdicts.",
-            ),
-        )
-        if fixed is None
-        else ()
-    )
+    missing = [RuleSubject("examination", "fixed", {"fixed": fixed})]
     if decoded.outcome != "accepted" or not isinstance(decoded.payload, Mapping):
-        return missing_set
+        return missing
     rows = (
         ()
         if fixed is None
@@ -4272,58 +3139,342 @@ def _examination_problems(previous, decoded):
         else fixed
     )
     if not isinstance(rows, (tuple, list)):
-        return missing_set
+        return missing
     known = frozenset(row["id"] for row in rows if _unavailable(row) is None)
-    payload = decoded.payload.get("verdicts", EMPTY)
+    payload = decoded.payload.get("verdicts", _empty_owner.EMPTY)
     if not isinstance(payload, Mapping):
-        return missing_set
-    return (
-        *missing_set,
+        return missing
+    return [
+        *missing,
         *(
-            _invalid(
-                "examine.payload." + row["id"],
-                "The expectation has no supplied verdict.",
-                how=EXAMINATION_RECORD_HOW,
+            RuleSubject(
+                "examination", "expectation-row", {"id": row["id"], "verdicts": payload}
             )
             for row in rows
-            if _unavailable(row) is None and row["id"] not in payload
+            if _unavailable(row) is None
         ),
         *(
-            _invalid(
-                "examine.payload." + identity,
-                "The verdict names no current expectation.",
+            RuleSubject(
+                "examination", "verdict-name", {"identity": identity, "known": known}
             )
             for identity in payload
-            if _unavailable(rows) is None and identity not in known
+            if _unavailable(rows) is None
         ),
-        *examination_observation_problems(decoded.payload),
+        *_observation_subjects(decoded.payload),
+    ]
+
+
+def _examination_problems(previous, decoded, *, rules):
+    return tuple(
+        _word(failure)
+        for failure in gate(rules, _examination_subjects(previous, decoded))
     )
 
 
-def examination_outcome(verdicts):
+def previous_answers(examination, facts):
+    """The earlier answer of each row of a published examination: its verdict and the texts of its observations (A28).
+
+    Pure over the published examination and its facts; the re-walk round reads the previous answers through it, and so does
+    the replay of a measured close, so both bind the same answers.
+    """
+    return {
+        identity: {
+            "verdict": verdict.get("verdict"),
+            "observations": tuple(
+                (facts or {}).get(reference, reference)
+                for reference in verdict.get("observations", ())
+            ),
+        }
+        for identity, verdict in (examination or {}).items()
+    }
+
+
+def row_evidence(handoff_value):
+    """The files each expectation row's evidence rests on (A28), by row id; None where the evidence cannot be derived.
+
+    A promise maps to a test through the acceptance rows that cover it with a Tested disposition (the oracle's
+    obligation-to-test citation). Its files are those tests plus the oracle, supports and targets of each slice that
+    serves it or whose public oracle cites it. A promise with no tested obligation cannot be mapped to a test, so a
+    row citing it, or a row with no promise, has undecidable evidence: a touch on it cannot be decided.
+    """
+    product = handoff_value.product or _empty_owner.EMPTY
+    design = (handoff_value.design or _empty_owner.EMPTY).get(
+        "slices"
+    ) or _empty_owner.EMPTY
+    acceptance = handoff_value.acceptance or _empty_owner.EMPTY
+    files_of: dict[str, set[str]] = {}
+    tested: set[str] = set()
+    for intent in product.get("slices", ()):
+        identity = intent["id"]
+        slice_design = design.get(identity) or _empty_owner.EMPTY
+        base = {
+            path
+            for path in (
+                slice_design.get("oracle"),
+                *slice_design.get("supports", ()),
+                *(row["path"] for row in slice_design.get("targets", ())),
+            )
+            if path
+        }
+        served = set(intent.get("promises", ())) | set(
+            (slice_design.get("public_oracle") or _empty_owner.EMPTY).get(
+                "promises", ()
+            )
+        )
+        tests: dict[str, set[str]] = {}
+        for row in acceptance.get(identity, ()):
+            path = (row.get("disposition") or _empty_owner.EMPTY).get("test_path")
+            for promise in row.get("covers", ()):
+                if path:
+                    tests.setdefault(promise, set()).add(path)
+        tested.update(tests)
+        for promise in served | set(tests):
+            found = files_of.setdefault(promise, set())
+            if promise in served:
+                found |= base
+            found |= tests.get(promise, set())
+    evidence = {}
+    for row in (handoff_value.expectations or _empty_owner.EMPTY).get("rows", ()):
+        promises = row.get("promises", ())
+        decidable = bool(promises) and all(promise in tested for promise in promises)
+        evidence[row["id"]] = (
+            frozenset().union(*(files_of[promise] for promise in promises))
+            if decidable
+            else None
+        )
+    return evidence
+
+
+def examination_outcome(verdicts, accepted=(), expectations=None, outside=None):
     """Derive the outcome of a constructed verdict set, never judge its evidence, and store nothing.
 
-    The most serious state decides. An unmet row whose class is not observation_gap (a product
-    violation, an oracle gap, an expectation defect or an unstable verdict) rejects. An unmet row
-    of class observation_gap says the capture cannot show the behaviour: a limit of the probe, not
-    a product failure, so it is indeterminate, like a row that was not examined, unless the owner
-    waived it: a waived capture gap is neither met nor unmet and contributes nothing. Only an
-    all-met or all-waived set is accepted. The outcome is derived at read time and never stored, so
-    a published record is read by the same rule every time.
+    The rule is nwcore's (nwcore.examine.examination_outcome) over the must rows: a should row never decides
+    (A27), and a floor finding among the outside items rejects (A29). A waived capture gap, whether its copy is in
+    the closed verdict or the owner accepted it at the last allowed examination (``accepted``), contributes nothing.
+    The outcome is derived at read time and never stored, so a published record is read by the same rule every time.
     """
-    rows = tuple(verdicts.values())
-    if any(
-        row["verdict"] == "unmet" and row.get("class") != "observation_gap"
-        for row in rows
-    ):
-        return "rejected"
-    if any(
-        row["verdict"] == "not_examined"
-        or (row["verdict"] == "unmet" and "waiver" not in row)
-        for row in rows
-    ):
-        return "indeterminate"
-    return "accepted"
+    return _examination_outcome_owner.examination_outcome(
+        verdicts, accepted, _should_ids(expectations), _floor_ids(outside)
+    )
+
+
+def examination_decision(verdicts, accepted=(), expectations=None, outside=None):
+    """The outcome and whether the examination counts a round (A27): an indeterminate examination caused by a must row not examined counts none."""
+    should, floors = _should_ids(expectations), _floor_ids(outside)
+    return (
+        _examination_outcome_owner.examination_outcome(
+            verdicts, accepted, should, floors
+        ),
+        _examination_outcome_owner.counts_a_round(verdicts, accepted, should, floors),
+    )
+
+
+def binding_verdicts(verdicts, expectations=None):
+    """The verdicts of the must rows: the rows the outcome, the observation gap guidance and the waivers act on."""
+    should = frozenset(_should_ids(expectations))
+    return _record_owner.Record(
+        (identity, row) for identity, row in verdicts.items() if identity not in should
+    )
+
+
+def residual_lines(verdicts, expectations=None, facts=None):
+    """The card, residual-risk and waived lines an examination prints (A27); a should row never blocks.
+
+    A waived row, of either level, is residual risk printed with the owner's name and coverage, because the waiver is
+    what accepts it. A published text, reason or waiver field is a fact reference, read through the record's facts.
+    """
+
+    def text(value):
+        return (facts or {}).get(value, value)
+
+    lines = []
+    for row in _expectation_rows(expectations):
+        identity = row.get("id")
+        if identity not in verdicts:
+            continue
+        verdict = verdicts[identity]
+        level = "should" if row.get("blocking") == "no" else "must"
+        if "waiver" in verdict:
+            waiver = verdict["waiver"]
+            lines.append(
+                f"RESIDUAL RISK {identity} ({level}, waived by {text(waiver['by'])}, "
+                f"coverage: {text(waiver['coverage'])}): {text(waiver['reason'])}"
+            )
+        elif level == "should" and verdict["verdict"] == "unmet":
+            lines.append(
+                f"CARD {identity} (should, unmet {verdict['class']}): a proposal for the user, never an obligation; it does not block."
+            )
+        elif level == "should" and verdict["verdict"] == "not_examined":
+            lines.append(
+                f"RESIDUAL RISK {identity} (should, not examined): {text(verdict['reason'])}"
+            )
+    return tuple(lines)
+
+
+def examination_line(examination, outside, expectations, iteration, facts):
+    """The examination line of a feature's latest published examination (ADR-CORE-004 A33).
+
+    The verdicts are the handoff's published examination, the notes and floor findings its published outside items, and the
+    iteration the number of examinations the examine rounds record counts. A published reason and waiver author are fact
+    references, read through the handoff's facts, as the residual lines read them. The re-walk history, written by slice
+    X2 into the examine rounds record, sits in the outside items under `rewalk`. Pure over its arguments.
+    """
+    outside = outside or {}
+    metrics = ExaminationMetrics.of(
+        iteration=iteration,
+        verdicts=_read_facts(examination, facts or {}),
+        should_ids=_should_ids(expectations),
+        notes=outside.get("notes", ()),
+        findings=outside.get("findings", ()),
+    )
+    return metrics.line(ExaminationRewalk.of(outside))
+
+
+def _read_facts(verdicts, facts):
+    """The verdicts with their reason and waiver author read through the facts; a value the facts do not hold is kept as written."""
+    read = {}
+    for identity, verdict in verdicts.items():
+        row = dict(verdict)
+        if "reason" in row:
+            row["reason"] = facts.get(row["reason"], row["reason"])
+        if "waiver" in row:
+            waiver = dict(row["waiver"])
+            waiver["by"] = facts.get(waiver["by"], waiver["by"])
+            row["waiver"] = waiver
+        read[identity] = row
+    return read
+
+
+def _expectation_rows(expectations):
+    if not isinstance(expectations, Mapping):
+        return ()
+    return tuple(
+        row for row in expectations.get("rows", ()) if isinstance(row, Mapping)
+    )
+
+
+def _should_ids(expectations):
+    return tuple(
+        row["id"]
+        for row in _expectation_rows(expectations)
+        if row.get("blocking") == "no"
+    )
+
+
+def _floor_ids(outside):
+    if not isinstance(outside, Mapping):
+        return ()
+    return tuple(
+        f"F{number}" for number, _ in enumerate(outside.get("findings", ()), 1)
+    )
+
+
+def _published_outside(payload):
+    """The outside items of one closing draft, ready to publish; a finding takes its observation's text. None when there are none."""
+    notes = tuple(dict(note) for note in payload.get("notes", ()))
+    findings = tuple(payload.get("findings", ()))
+    if not notes and not findings:
+        return None
+    texts = {row["id"]: row["text"] for row in payload.get("observations", ())}
+    return {
+        "notes": notes,
+        "findings": tuple(
+            {**dict(finding), "observation": texts[finding["observation"]]}
+            for finding in findings
+        ),
+    }
+
+
+def accepted_gap_rows(examination, waivers):
+    """The identities of the unmet observation gaps of a closed examination that the owner's waivers cover.
+
+    Only a gap row that carries no copy of a waiver can be accepted later: a row that carries its copy is
+    already covered by the verdict itself. Pure over the published examination and the published waivers.
+    """
+    if not isinstance(examination, Mapping) or not isinstance(waivers, Mapping):
+        return ()
+    return tuple(
+        identity
+        for identity, row in examination.items()
+        if identity in waivers
+        and row.get("verdict") == "unmet"
+        and row.get("class") == "observation_gap"
+    )
+
+
+def _reason_text(row, facts):
+    """The text of a verdict's reason: a published reason is a fact reference, read through the record's facts."""
+    if "reason" not in row:
+        return None
+    return (facts or {}).get(row["reason"], row["reason"])
+
+
+def _waivable_row(row, facts):
+    return _examination_outcome_owner.waivable(row, _reason_text(row, facts))
+
+
+def accept_waiver_problems(identity, examination, facts=None):
+    """The refusal of a waiver at the last allowed examination for a row the owner cannot accept (A27).
+
+    At the last allowed examination a waiver accepts the examination, so it must answer a row the examination left
+    unanswered: an unmet observation gap, or a must row not examined for the reason unobservable. Any other row is
+    repaired, never waived. Pure.
+    """
+    row = examination.get(identity) if isinstance(examination, Mapping) else None
+    if row is not None and _waivable_row(row, facts):
+        return ()
+    waivable = sorted(
+        name
+        for name, found in (
+            examination.items() if isinstance(examination, Mapping) else ()
+        )
+        if _waivable_row(found, facts)
+    )
+    state = (
+        "is not a row of the last examination"
+        if row is None
+        else "is " + _verdict_words(row)
+    )
+    return (
+        Defect(
+            "WaiverNotAdmitted: waiver " + identity,
+            f"The last allowed examination is accepted by waiving its waivable rows, and {identity} {state}. "
+            "WHY: a waiver answers an unmet observation gap, or a must row the examiner could not observe for the reason "
+            "unobservable; a product violation, an oracle gap, an expectation defect or any other reason is repaired, and a row "
+            "that is met has no gap to waive.",
+            "Waive only a waivable row"
+            + (
+                f" ({', '.join(waivable)})"
+                if waivable
+                else " (this examination has none)"
+            )
+            + " with nwdes expectations waiver add --row ID --by OWNER --reason TEXT --coverage TEXT; "
+            "repair every other row or choose a longer examine level.",
+        ),
+    )
+
+
+def waiver_row_problems(identity, examination, facts=None):
+    """The refusal of a waiver on a row the examiner did not observe for a reason the owner may not waive (A27).
+
+    A not_examined row is waivable only for the reason unobservable, at any level; any other reason is refused here, at
+    the add. A row with any other verdict keeps the existing rule: a waiver of an answered or repaired row is inert. Pure.
+    """
+    row = examination.get(identity) if isinstance(examination, Mapping) else None
+    if row is None or row.get("verdict") != "not_examined" or _waivable_row(row, facts):
+        return ()
+    return (
+        Defect(
+            "WaiverNotAdmitted: waiver " + identity,
+            f"{identity} was not examined for the reason {_reason_text(row, facts)!r}. "
+            "WHY: the owner waives a must row the examiner could not observe only for the reason unobservable; "
+            "another reason is a gap to close, not a waiver.",
+            f"Supply the missing capability and examine again: nwdes examine verdict set --expectation {identity} "
+            "--verdict met or unmet. If the row cannot be observed from outside, declare it with "
+            f"--verdict not_examined --reason unobservable, then waive it with nwdes expectations waiver add --row {identity} "
+            "--by OWNER --reason TEXT --coverage TEXT.",
+        ),
+    )
 
 
 def observation_gap_rows(verdicts):
@@ -4348,13 +3499,14 @@ def observation_gap_rows(verdicts):
     return unmet
 
 
-def observation_gap_guidance(verdicts, scope):
-    """The lines that tell the owner what an observation gap means and the two honest ways forward.
+def observation_gap_guidance(verdicts, scope, last=False):
+    """The lines that tell the owner what an observation gap means and the honest ways forward.
 
     The observation could not be made, so nothing shows the product failed. The owner observes each row
     again or records a waiver; only the owner decides a waiver, and the record keeps who and why. The
-    printed commands carry scope, the feature or epic flag the examination was run with. Empty unless
-    observation_gap_rows names rows. Pure.
+    printed commands carry scope, the feature or epic flag the examination was run with. At the last
+    allowed examination (``last``) no examination is left, so the waiver itself accepts the examination and
+    the lines name only that way. Empty unless observation_gap_rows names rows. Pure.
     """
     rows = observation_gap_rows(verdicts)
     if not rows:
@@ -4364,12 +3516,22 @@ def observation_gap_guidance(verdicts, scope):
         f"OBSERVATION GAP {named}: the observation could not be made; nothing shows that the product failed. "
         "WHY: an examination that cannot observe a row cannot judge it, so it stays indeterminate; it is not a rejection."
     ]
-    for row in rows:
+    if last:
         lines.append(
-            f"HOW observe {row}: nwdes prompt --role nw-user-examiner --task examine, then record its verdict "
-            f"with nwdes examine verdict set --expectation {row} --verdict met or unmet."
+            "THIS IS THE LAST ALLOWED EXAMINATION: no examination is left in which a waiver could count, "
+            "so the owner accepts it by waiving every gap row."
         )
-    lines.append("HOW waive as the owner, run these commands in order:")
+    else:
+        for row in rows:
+            lines.append(
+                f"HOW observe {row}: nwdes prompt --role nw-user-examiner --task examine, then record its verdict "
+                f"with nwdes examine verdict set --expectation {row} --verdict met or unmet."
+            )
+    lines.append(
+        "HOW accept as the owner, run these commands in order:"
+        if last
+        else "HOW waive as the owner, run these commands in order:"
+    )
     lines.append(f"  nwdes expectations open {scope} --from-current")
     lines.extend(
         f"  nwdes expectations waiver add {scope} --row {row} --by OWNER --reason TEXT --coverage TEXT"
@@ -4378,11 +3540,66 @@ def observation_gap_guidance(verdicts, scope):
     lines.append(
         f"  nwdes expectations close {scope} --outcome accepted --diagnostic TEXT --revise"
     )
-    lines.append("then examine again.")
+    if not last:
+        lines.append("then examine again.")
     lines.append(
         "ONLY THE OWNER decides a waiver; the record keeps who (--by) and why (--reason). "
         "Do not waive it yourself, and do not waive it from the examiner role."
     )
+    return tuple(lines)
+
+
+def not_examined_guidance(verdicts, expectations, facts, scope, last=False):
+    """The lines that tell the owner how to proceed past a must row the examiner did not examine (A27).
+
+    Only the reason unobservable admits a waiver, so that reason alone gets the owner's waiver verbs. Any other reason is a
+    gap to close: the capability is supplied and the row is recorded again. A row a waiver copy already answers is not
+    listed, and a should row is residual risk, not guidance. Empty unless such a row exists. Pure.
+    """
+    should = frozenset(_should_ids(expectations))
+    lines = []
+    for identity in sorted(verdicts):
+        row = verdicts[identity]
+        if (
+            identity in should
+            or row.get("verdict") != "not_examined"
+            or "waiver" in row
+        ):
+            continue
+        reason = _reason_text(row, facts)
+        if _examination_outcome_owner.waivable(row, reason):
+            lines.append(
+                f"NOT EXAMINED {identity} (must, reason unobservable): the examiner could not observe it, and only that "
+                "reason admits a waiver (ADR-CORE-004 A27)."
+            )
+            if last:
+                lines.append(
+                    f"THIS IS THE LAST ALLOWED EXAMINATION: the owner's waiver of {identity} accepts the examination; "
+                    "no examination is left."
+                )
+            lines.append("HOW waive as the owner, run these commands in order:")
+            lines.append(f"  nwdes expectations open {scope} --from-current")
+            lines.append(
+                f"  nwdes expectations waiver add {scope} --row {identity} --by OWNER --reason TEXT --coverage TEXT"
+            )
+            lines.append(
+                f"  nwdes expectations close {scope} --outcome accepted --diagnostic TEXT --revise"
+            )
+            if not last:
+                lines.append("then examine again.")
+            lines.append(
+                "ONLY THE OWNER decides a waiver; the record keeps who (--by) and why (--reason)."
+            )
+        else:
+            lines.append(
+                f"NOT EXAMINED {identity} (must, reason {reason!r}): this reason is not waivable; only the reason "
+                "unobservable admits a waiver (ADR-CORE-004 A27)."
+            )
+            lines.append(
+                f"HOW supply the missing capability, then examine again: record the row with nwdes examine verdict set "
+                f"--expectation {identity} --verdict met or unmet --observation O<n>, then nwdes prompt --role "
+                "nw-user-examiner --task examine."
+            )
     return tuple(lines)
 
 
@@ -4393,7 +3610,7 @@ def waiver_problems(payload):
     """
     if not isinstance(payload, Mapping):
         return ()
-    waivers = payload.get("waivers", EMPTY)
+    waivers = payload.get("waivers", _empty_owner.EMPTY)
     if not isinstance(waivers, Mapping) or not waivers:
         return ()
     known = frozenset(
@@ -4416,7 +3633,7 @@ def snapshot_waivers(verdicts, waivers):
     The copy comes from the expectations part when the examination closes. A copy seeded into a
     reopened draft is replaced, and a waiver added or removed later changes no closed verdict. Pure.
     """
-    return Record(
+    return _record_owner.Record(
         (identity, _with_snapshot(row, waivers.get(identity)))
         for identity, row in verdicts.items()
     )
@@ -4424,10 +3641,10 @@ def snapshot_waivers(verdicts, waivers):
 
 def _with_snapshot(row, waiver):
     kept = tuple((name, value) for name, value in row.items() if name != "waiver")
-    waivable = row.get("verdict") == "unmet" and row.get("class") == "observation_gap"
+    waivable = _examination_outcome_owner.waivable(row, row.get("reason"))
     if waiver is None or not waivable:
-        return Record(kept)
-    return Record((*kept, ("waiver", waiver)))
+        return _record_owner.Record(kept)
+    return _record_owner.Record((*kept, ("waiver", waiver)))
 
 
 def waiver_notices(examination, waivers):
@@ -4445,7 +3662,7 @@ def _verdict_words(row):
     return row["verdict"] + (" " + row["class"] if row.get("class") else "")
 
 
-def examination_close_refusal(draft, outcome, diagnostic, scope):
+def examination_close_refusal(draft, outcome, diagnostic, scope, expectations=None):
     """The refusal of an examine close that asks for an outcome nwdes does not publish.
 
     An examination publishes whatever its verdicts derive: a close with --outcome accepted
@@ -4456,7 +3673,12 @@ def examination_close_refusal(draft, outcome, diagnostic, scope):
     observe and waiver path from observation_gap_guidance; the examiner must not change those
     rows to met on its own. The scope flag is the feature or epic the examination ran with.
     """
-    derived = examination_outcome(draft.get("verdicts") or {})
+    derived = examination_outcome(
+        draft.get("verdicts") or {},
+        (),
+        expectations,
+        {"findings": draft.get("findings", ())},
+    )
     why = (
         f"--outcome {outcome} was given; nwdes publishes only the outcome the verdicts derive, "
         f"and the verdicts derive {derived}."
@@ -4470,30 +3692,12 @@ def examination_close_refusal(draft, outcome, diagnostic, scope):
         f"which is {derived}, and prints it as the last line of the close output. To change that outcome, "
         "change a verdict first: met, unmet or not_examined."
     )
-    guidance = observation_gap_guidance(draft.get("verdicts") or {}, scope)
+    guidance = observation_gap_guidance(
+        binding_verdicts(draft.get("verdicts") or {}, expectations), scope
+    )
     if guidance:
         how += "\n" + "\n".join(guidance)
     return Defect("RoleNotAccepted: examine", why, how)
-
-
-def _acceptance_statement_problems(payload, slice):
-    if not isinstance(payload, (tuple, list)):
-        return ()
-    return tuple(
-        Defect(
-            f"MissingFact: acceptance.{slice}[{index}].disposition.still_passes_if",
-            "A test without its nearest accepted wrong behaviour hides its false positive.",
-            "Re-record the row with --still-passes-if naming the nearest plausible wrong behaviour the test would still accept; tighten the test if it breaks the promise.",
-        )
-        for index, row in enumerate(payload)
-        if isinstance(row, Mapping)
-        and isinstance(disposition := row.get("disposition"), Mapping)
-        and disposition.get("kind") == "Tested"
-        and (
-            not isinstance(statement := disposition.get("still_passes_if"), str)
-            or not statement.strip()
-        )
-    )
 
 
 def _covers_prefix_defects(payload, slice, retained, held):
@@ -4521,18 +3725,24 @@ def _covers_prefix_defects(payload, slice, retained, held):
     )
 
 
-def _output_problems(
-    application: _RoleApplication, decoded, references, previous=None, resolution=EMPTY
+def _output_problems(  # noqa: PLR0913 - the coverage rule values are a declared input the rule decisions read as a value
+    application: _RoleApplication,
+    decoded,
+    references,
+    previous=None,
+    resolution=_empty_owner.EMPTY,
+    *,
+    rules,
 ):
     kind, slice = application.kind, application.slice
     spec = ROLE_SCHEMAS.get(kind)
     expectation_problems = (
-        _expectation_coverage(previous, decoded)
+        _expectation_coverage(previous, decoded, rules=rules)
         if kind == "expectations" and previous is not None
         else ()
     )
     examination_problems = (
-        _examination_problems(previous, decoded)
+        _examination_problems(previous, decoded, rules=rules)
         if kind == "examine" and previous is not None
         else ()
     )
@@ -4545,11 +3755,6 @@ def _output_problems(
         *decoded.shape_errors,
         *expectation_problems,
         *examination_problems,
-        *(
-            _acceptance_statement_problems(payload, slice)
-            if kind == "acceptance"
-            else ()
-        ),
         *(
             _covers_prefix_defects(
                 payload,
@@ -4618,7 +3823,12 @@ def _output_problems(
             (
                 *(
                     _ownership_defects(
-                        spec, payload, previous, kind, decoded.shape_errors
+                        spec,
+                        payload,
+                        previous,
+                        kind,
+                        decoded.shape_errors,
+                        references=_prior_references(previous),
                     )
                     if supplied_ids
                     else ()
@@ -4631,11 +3841,15 @@ def _output_problems(
     )
 
 
-def check_output(kind: str, data: bytes, references=None, slice=None, previous=None):
-    decoded = inspect_output(kind, data)
+def check_output(  # noqa: PLR0913 - the coverage rule values are a declared input the rule decisions read as a value
+    kind: str, data: bytes, references=None, slice=None, previous=None, *, rules
+):
+    decoded = inspect_output(kind, data, rules=rules)
     return checked(
         decoded.payload,
-        _output_problems(_RoleApplication(kind, slice), decoded, references, previous),
+        _output_problems(
+            _RoleApplication(kind, slice), decoded, references, previous, rules=rules
+        ),
     )
 
 
@@ -4755,8 +3969,8 @@ def confirmed_decision_texts(product, facts):
     """The text of each Confirmed product decision, resolved through the facts it names."""
     return tuple(
         (facts or {}).get(row.get("text"), row.get("text"))
-        for row in ((product or EMPTY).get("decisions") or ())
-        if (row.get("status") or EMPTY).get("kind") == "Confirmed"
+        for row in ((product or _empty_owner.EMPTY).get("decisions") or ())
+        if (row.get("status") or _empty_owner.EMPTY).get("kind") == "Confirmed"
     )
 
 
@@ -4792,46 +4006,54 @@ def _program_problems(commands, programs: ProgramResolution):
     )
 
 
-def apply_output(
+def apply_output(  # noqa: PLR0913 - the coverage rule values are a declared input the rule decisions read as a value
     previous: Handoff,
     kind: str,
     data: bytes,
     slice=None,
     *,
-    programs: ProgramResolution = EMPTY,
+    programs: ProgramResolution = _empty_owner.EMPTY,
+    rules,
 ):
-    return finish(prepare_output(previous, kind, data, slice, programs=programs))
+    return finish(
+        prepare_output(previous, kind, data, slice, programs=programs, rules=rules)
+    )
 
 
-def prepare_output(
+def prepare_output(  # noqa: PLR0913 - the coverage rule values are a declared input the rule decisions read as a value
     previous: Handoff,
     kind: str,
     data: bytes,
     slice=None,
     *,
-    programs: ProgramResolution = EMPTY,
+    programs: ProgramResolution = _empty_owner.EMPTY,
+    rules,
 ):
     return _prepare_decoded(
         previous,
         _RoleApplication(kind, slice),
-        inspect_output(kind, data),
+        inspect_output(kind, data, rules=rules),
         programs=programs,
+        rules=rules,
     )
 
 
-def _prepare_decoded(
+def _prepare_decoded(  # noqa: PLR0913 - the coverage rule values are a declared input the rule decisions read as a value
     previous,
     application: _RoleApplication,
     decoded,
     *,
-    programs: ProgramResolution = EMPTY,
-    resolution=EMPTY,
+    programs: ProgramResolution = _empty_owner.EMPTY,
+    resolution=_empty_owner.EMPTY,
+    rules,
 ):
     kind, slice = application.kind, application.slice
     payload = decoded.payload
     references = _prior_references(previous)
     problems = (
-        *_output_problems(application, decoded, references, previous, resolution),
+        *_output_problems(
+            application, decoded, references, previous, resolution, rules=rules
+        ),
         *(
             _expectation_set_problems(previous, application.action)
             if kind == "expectations"
@@ -4863,11 +4085,15 @@ def _prepare_decoded(
 def _fixed_waivers(previous):
     """The waivers of the fixed set, each text field as its author stated it, for the examination snapshot."""
     resolve = _fact_text(previous.facts)
-    waivers = (previous.expectations or EMPTY).get("waivers", EMPTY)
-    return Record(
+    waivers = (previous.expectations or _empty_owner.EMPTY).get(
+        "waivers", _empty_owner.EMPTY
+    )
+    return _record_owner.Record(
         (
             identity,
-            Record((name, resolve(value)) for name, value in waiver.items()),
+            _record_owner.Record(
+                (name, resolve(value)) for name, value in waiver.items()
+            ),
         )
         for identity, waiver in waivers.items()
     )
@@ -4875,6 +4101,7 @@ def _fixed_waivers(previous):
 
 def _candidate_part(previous, kind, payload, slice):
     spec = CANONICAL_SCHEMAS["examination"] if kind == "examine" else ROLE_SCHEMAS[kind]
+    outside = _published_outside(payload) if kind == "examine" else None
     payload = (
         snapshot_waivers(examination_verdicts(payload), _fixed_waivers(previous))
         if kind == "examine"
@@ -4889,12 +4116,17 @@ def _candidate_part(previous, kind, payload, slice):
         previous.facts,
         previous.counters,
     )
+    outside_built = None
+    if outside is not None:
+        outside_built, facts, counters = _build(
+            CANONICAL_SCHEMAS["outside"], outside, previous.outside, facts, counters
+        )
     if kind == "product":
         observations = {
             facts[row["observation"]]: row["id"] for row in built.get("slices", ())
         }
         rows = tuple(
-            freeze(
+            _freeze_owner.freeze(
                 {
                     **row,
                     **(
@@ -4911,20 +4143,22 @@ def _candidate_part(previous, kind, payload, slice):
             )
             for row in built["slices"]
         )
-        built = freeze({**built, "slices": rows})
+        built = _freeze_owner.freeze({**built, "slices": rows})
         updated = replace(previous, product=built)
     elif kind == "acceptance":
         updated = replace(
-            previous, acceptance=freeze({**previous.acceptance, slice: built})
+            previous,
+            acceptance=_freeze_owner.freeze({**previous.acceptance, slice: built}),
         )
     elif kind == "charter":
         updated = replace(
-            previous, charter=Record((("kind", "Feature"), *built.items()))
+            previous,
+            charter=_record_owner.Record((("kind", "Feature"), *built.items())),
         )
     elif kind == "expectations":
         updated = replace(previous, expectations=built)
     elif kind == "examine":
-        updated = replace(previous, examination=built)
+        updated = replace(previous, examination=built, outside=outside_built)
     elif kind == "design":
         acceptance, facts, counters = _acceptance_for_design(
             previous.acceptance, built, previous.product, facts, counters
@@ -4944,13 +4178,6 @@ def _apply_part(previous, kind, payload, slice):
     )
     candidate, notices = _withdraw_references(previous, candidate, operation)
     return validate(_prune(replace(candidate, withdrawals=notices)))
-
-
-def id_order(identity):
-    return (
-        identity.rstrip("0123456789"),
-        int(re.search(r"\d+$", identity)[0]),
-    )
 
 
 def _row_citations(row):
@@ -4993,11 +4220,11 @@ def _withdraw_references(previous, candidate, operation):
 
     design = candidate.design
     if design is not None:
-        slices = design.get("slices", EMPTY)
-        kept = Record(
+        slices = design.get("slices", _empty_owner.EMPTY)
+        kept = _record_owner.Record(
             (key, own) for key, own in slices.items() if key not in retired_slices
         )
-        design = freeze(
+        design = _freeze_owner.freeze(
             {
                 **design,
                 "slices": kept,
@@ -5015,11 +4242,13 @@ def _withdraw_references(previous, candidate, operation):
                     )
                     if name in ("decisions", "constraints")
                     else rows
-                    for name, rows in (design.get("shared") or EMPTY).items()
+                    for name, rows in (
+                        design.get("shared") or _empty_owner.EMPTY
+                    ).items()
                 },
             }
         )
-    parent_notices = Record(
+    parent_notices = _record_owner.Record(
         (
             key,
             notice(
@@ -5028,17 +4257,22 @@ def _withdraw_references(previous, candidate, operation):
                 "Re-run nw-solution-architect for any replacement slice chosen by the root; record corrected values with design verbs and nwdes design close.",
             ),
         )
-        for key in (previous.design or EMPTY).get("slices", EMPTY)
+        for key in (previous.design or _empty_owner.EMPTY).get(
+            "slices", _empty_owner.EMPTY
+        )
         if key in retired_slices
     )
     candidate = replace(candidate, design=design)
     retired = previous._references.known - candidate._references.known
-    oracles = Record(
+    oracles = _record_owner.Record(
         (key, causes)
-        for key, own in (design or EMPTY).get("slices", EMPTY).items()
+        for key, own in (design or _empty_owner.EMPTY)
+        .get("slices", _empty_owner.EMPTY)
+        .items()
         for causes in (
             _retired_causes(
-                (own.get("public_oracle") or EMPTY).get("promises", ()), retired
+                (own.get("public_oracle") or _empty_owner.EMPTY).get("promises", ()),
+                retired,
             ),
         )
         if causes
@@ -5046,19 +4280,19 @@ def _withdraw_references(previous, candidate, operation):
     if design is not None:
         candidate = replace(
             candidate,
-            design=freeze(
+            design=_freeze_owner.freeze(
                 {
                     **design,
-                    "slices": Record(
+                    "slices": _record_owner.Record(
                         (
                             key,
-                            Record(
+                            _record_owner.Record(
                                 (name, child)
                                 for name, child in own.items()
                                 if key not in oracles or name != "public_oracle"
                             ),
                         )
-                        for key, own in design.get("slices", EMPTY).items()
+                        for key, own in design.get("slices", _empty_owner.EMPTY).items()
                     ),
                 }
             ),
@@ -5069,13 +4303,15 @@ def _withdraw_references(previous, candidate, operation):
         else notice(f"design.slices.{key}.public_oracle", oracles[key], architect)
         for key in dict.fromkeys(
             (
-                *(previous.design or EMPTY).get("slices", EMPTY),
-                *(design or EMPTY).get("slices", EMPTY),
+                *(previous.design or _empty_owner.EMPTY).get(
+                    "slices", _empty_owner.EMPTY
+                ),
+                *(design or _empty_owner.EMPTY).get("slices", _empty_owner.EMPTY),
             )
         )
         if key in parent_notices or key in oracles
     )
-    acceptance = Record(
+    acceptance = _record_owner.Record(
         (key, rows)
         for key, rows in candidate.acceptance.items()
         if key not in retired_slices
@@ -5100,7 +4336,7 @@ def _withdraw_references(previous, candidate, operation):
             )
         )
     )
-    acceptance = Record(
+    acceptance = _record_owner.Record(
         (
             key,
             tuple(
@@ -5109,9 +4345,11 @@ def _withdraw_references(previous, candidate, operation):
         )
         for key, rows in acceptance.items()
     )
-    withdrawn_expectations = Record(
+    withdrawn_expectations = _record_owner.Record(
         (row["id"], (f"expectations.rows[{index}] ({row['id']})", causes))
-        for index, row in enumerate((previous.expectations or EMPTY).get("rows", ()))
+        for index, row in enumerate(
+            (previous.expectations or _empty_owner.EMPTY).get("rows", ())
+        )
         for causes in (_retired_causes(row.get("promises", ()), retired),)
         if causes
     )
@@ -5125,7 +4363,7 @@ def _withdraw_references(previous, candidate, operation):
     )
     expectations = candidate.expectations
     if expectations is not None:
-        expectations = freeze(
+        expectations = _freeze_owner.freeze(
             {
                 **expectations,
                 "rows": tuple(
@@ -5135,7 +4373,7 @@ def _withdraw_references(previous, candidate, operation):
                 ),
                 **(
                     {
-                        "waivers": Record(
+                        "waivers": _record_owner.Record(
                             (identity, waiver)
                             for identity, waiver in expectations["waivers"].items()
                             if identity not in withdrawn_expectations
@@ -5147,7 +4385,7 @@ def _withdraw_references(previous, candidate, operation):
             }
         )
     kept_expectations = frozenset(
-        row["id"] for row in (expectations or EMPTY).get("rows", ())
+        row["id"] for row in (expectations or _empty_owner.EMPTY).get("rows", ())
     )
     examination_notices = tuple(
         notice(
@@ -5168,7 +4406,7 @@ def _withdraw_references(previous, candidate, operation):
         for key in previous.examination
         if key not in kept_expectations
     )
-    examination = Record(
+    examination = _record_owner.Record(
         (key, verdict)
         for key, verdict in candidate.examination.items()
         if key in kept_expectations
@@ -5190,17 +4428,17 @@ def parse(data: bytes):
     return inspect_handoff(data).result
 
 
-def lift_version_2(raw: Record) -> Record:
+def lift_version_2(raw: _record_owner.Record) -> _record_owner.Record:
     """Lift legacy shared fact references without changing their authored text."""
     design = raw.get("design")
     if not isinstance(design, Mapping):
-        return freeze({**raw, "version": 3})
+        return _freeze_owner.freeze({**raw, "version": 3})
     shared = design.get("shared")
     if not isinstance(shared, Mapping):
-        return freeze({**raw, "version": 3})
+        return _freeze_owner.freeze({**raw, "version": 3})
     counters = raw.get("counters")
     if not isinstance(counters, Mapping):
-        return freeze({**raw, "version": 3})
+        return _freeze_owner.freeze({**raw, "version": 3})
 
     def lift(state, pair):
         entries, issued = state
@@ -5213,17 +4451,19 @@ def lift_version_2(raw: Record) -> Record:
         if type(start) is not int or start < 0:
             return state
         lifted = tuple(
-            Record((("id", f"{kind}{number}"), ("text", text), ("slices", ())))
+            _record_owner.Record(
+                (("id", f"{kind}{number}"), ("text", text), ("slices", ()))
+            )
             for number, text in enumerate(rows, start + 1)
         )
-        return {**entries, name: lifted}, Record(
+        return {**entries, name: lifted}, _record_owner.Record(
             (*issued.items(), (kind, start + len(rows)))
         )
 
     shared, counters = reduce(
         lift, (("decisions", "D"), ("constraints", "K")), (shared, counters)
     )
-    return freeze(
+    return _freeze_owner.freeze(
         {
             **raw,
             "version": 3,
@@ -5247,17 +4487,19 @@ def _legacy_charter_shape_problems(raw):
     )
 
 
-def lift_version_3(raw: Record) -> Record:
+def lift_version_3(raw: _record_owner.Record) -> _record_owner.Record:
     """Preserve legacy charter text and labels in the feature-level choice."""
-    legacy = raw.get("charters", EMPTY)
+    legacy = raw.get("charters", _empty_owner.EMPTY)
     current = {name: child for name, child in raw.items() if name != "charters"}
-    if legacy != EMPTY and not _absent(legacy):
+    if legacy != _empty_owner.EMPTY and not _absent(legacy):
         current["charter"] = (
-            Record((("kind", "Feature"), *next(iter(legacy.values())).items()))
+            _record_owner.Record(
+                (("kind", "Feature"), *next(iter(legacy.values())).items())
+            )
             if len(legacy) == 1
-            else Record((("kind", "LegacySlices"), ("slices", legacy)))
+            else _record_owner.Record((("kind", "LegacySlices"), ("slices", legacy)))
         )
-    return freeze({**current, "version": 4})
+    return _freeze_owner.freeze({**current, "version": 4})
 
 
 def lift_stored_citations(raw):
@@ -5265,15 +4507,16 @@ def lift_stored_citations(raw):
 
     4.5.0 kept a row's citation as one string, `path::name`, and read it by a cut at its first `::`: the
     text before is the file, and the rest, separators included, is the name. The same cut is made here in
-    memory, so the published bytes stay as they are and the verbs write the row in the current form. A row
-    that already holds test_path, or holds no separator, is left as it is.
+    memory, so the published bytes stay as they are and the verbs write the row in the current form. A
+    stored text with no separator cites the whole file: it is the test_path and the row holds no test. A
+    row that already holds test_path is left as it is.
     """
     if not isinstance(raw, Mapping) or raw.get("version") != 4:
         return raw
     acceptance = raw.get("acceptance")
     if not isinstance(acceptance, Mapping):
         return raw
-    return freeze(
+    return _freeze_owner.freeze(
         {
             **raw,
             "acceptance": {
@@ -5293,13 +4536,13 @@ def _lift_citation(row):
         and disposition.get("kind") == "Tested"
         and "test_path" not in disposition
         and isinstance(disposition.get("test"), str)
-        and "::" in disposition["test"]
     ):
         return row
-    test_path, _, test = disposition["test"].partition("::")
-    return freeze(
-        {**row, "disposition": {**disposition, "test_path": test_path, "test": test}}
-    )
+    test_path, separator, test = disposition["test"].partition("::")
+    lifted = {**disposition, "test_path": test_path, "test": test}
+    if not separator:
+        del lifted["test"]
+    return _freeze_owner.freeze({**row, "disposition": lifted})
 
 
 def inspect_handoff(data: bytes):
@@ -5308,12 +4551,12 @@ def inspect_handoff(data: bytes):
         return HandoffInput(parsed, None)
     raw = parsed.value
     legacy_problems = ()
-    if isinstance(raw, Record) and raw.get("version") == 2:
+    if isinstance(raw, _record_owner.Record) and raw.get("version") == 2:
         raw = lift_version_2(raw)
-    if isinstance(raw, Record) and raw.get("version") == 3:
+    if isinstance(raw, _record_owner.Record) and raw.get("version") == 3:
         legacy_problems = _legacy_charter_shape_problems(raw)
         raw = (
-            freeze(
+            _freeze_owner.freeze(
                 {
                     **{
                         name: child
@@ -5336,7 +4579,7 @@ def inspect_handoff(data: bytes):
     raw = normalized.value
     raw = lift_stored_citations(raw)
     if (
-        not isinstance(raw, Record)
+        not isinstance(raw, _record_owner.Record)
         or raw.get("schema") != "nwdes.handoff"
         or raw.get("version") != 4
     ):
@@ -5369,24 +4612,32 @@ def inspect_handoff(data: bytes):
     scope_raw = raw.get("scope")
     scope = (
         build_scope(scope_raw.get("kind"), scope_raw.get("id"))
-        if isinstance(scope_raw, Record)
+        if isinstance(scope_raw, _record_owner.Record)
         else Built(None)
         if "scope" not in raw
         else checked(None, (_invalid("handoff.scope", "Expected a scope object."),))
     )
     scope_keys = tuple(
         _invalid("handoff.scope." + name, "Unknown field.")
-        for name in (scope_raw if isinstance(scope_raw, Record) else ())
+        for name in (scope_raw if isinstance(scope_raw, _record_owner.Record) else ())
         if name
         not in (("kind",) if scope_raw.get("kind") == "Project" else ("kind", "id"))
     )
     tables = tuple(
         _invalid(name, "Expected an object.")
         for name in ("facts", "counters")
-        if name in raw and not isinstance(raw[name], Record)
+        if name in raw and not isinstance(raw[name], _record_owner.Record)
     )
-    fact_values = raw.get("facts") if isinstance(raw.get("facts"), Record) else EMPTY
-    counters = raw.get("counters") if isinstance(raw.get("counters"), Record) else EMPTY
+    fact_values = (
+        raw.get("facts")
+        if isinstance(raw.get("facts"), _record_owner.Record)
+        else _empty_owner.EMPTY
+    )
+    counters = (
+        raw.get("counters")
+        if isinstance(raw.get("counters"), _record_owner.Record)
+        else _empty_owner.EMPTY
+    )
     metadata = (
         *(
             defect
@@ -5410,7 +4661,7 @@ def inspect_handoff(data: bytes):
             or number < 0
         ),
     )
-    facts = freeze(fact_values)
+    facts = _freeze_owner.freeze(fact_values)
     locations = tuple(
         location
         for name, spec in CANONICAL_PARTS
@@ -5453,7 +4704,9 @@ def inspect_handoff(data: bytes):
                 raw[name],
                 name,
                 True,
-                facts._index if isinstance(raw.get("facts"), Record) else None,
+                facts._index
+                if isinstance(raw.get("facts"), _record_owner.Record)
+                else None,
             )
         ),
         *_stored_requirements(raw, facts),
@@ -5542,7 +4795,7 @@ def inspect_handoff(data: bytes):
                 "Last-issued counter is behind an existing identity.",
             )
             for kind in dict.fromkeys(identity[0] for identity in issued)
-            if isinstance(raw.get("counters"), Record)
+            if isinstance(raw.get("counters"), _record_owner.Record)
             and type(counters.get(kind, 0)) is int
             and counters.get(kind, 0) >= 0
             and counters.get(kind, 0)
@@ -5559,7 +4812,7 @@ def inspect_handoff(data: bytes):
         *legacy_problems,
     )
     if defects:
-        fields = Record(
+        fields = _record_owner.Record(
             (
                 *(
                     (problem.path, problem)
@@ -5578,11 +4831,11 @@ def inspect_handoff(data: bytes):
     value = Handoff(
         raw["request"],
         scope.value,
-        freeze(raw["work"]),
-        freeze(raw["counters"]),
+        _freeze_owner.freeze(raw["work"]),
+        _freeze_owner.freeze(raw["counters"]),
         facts,
         **{
-            name: freeze(raw[name])
+            name: _freeze_owner.freeze(raw[name])
             for name in (
                 "product",
                 "design",
@@ -5590,6 +4843,7 @@ def inspect_handoff(data: bytes):
                 "expectations",
                 "charter",
                 "examination",
+                "outside",
             )
             if name in raw and not _absent(raw[name])
         },
@@ -5616,10 +4870,14 @@ def compare(previous: Handoff, new: Handoff):
         old, current = _comparison_value(old), _comparison_value(current)
         if isinstance(old, Mapping) and isinstance(current, Mapping):
             old_keys = {
-                key for key, child in old.items() if child not in (None, (), EMPTY)
+                key
+                for key, child in old.items()
+                if child not in (None, (), _empty_owner.EMPTY)
             }
             new_keys = {
-                key for key, child in current.items() if child not in (None, (), EMPTY)
+                key
+                for key, child in current.items()
+                if child not in (None, (), _empty_owner.EMPTY)
             }
             return tuple(
                 pair
@@ -5659,20 +4917,20 @@ def project_design(design, slice):
     """Keep a slice and only the shared decisions and constraints that govern it."""
     if design is None or isinstance(design, UnavailableInput):
         return design
-    shared = design.get("shared") or EMPTY
-    parts = design.get("slices") or EMPTY
+    shared = design.get("shared") or _empty_owner.EMPTY
+    parts = design.get("slices") or _empty_owner.EMPTY
     if isinstance(shared, UnavailableInput) or isinstance(parts, UnavailableInput):
         return design
-    return Record(
+    return _record_owner.Record(
         (
             *((("paradigm", design["paradigm"]),) if "paradigm" in design else ()),
             (
                 "shared",
-                Record(
+                _record_owner.Record(
                     (
                         name,
                         tuple(
-                            freeze({**row, "slices": (slice,)})
+                            _freeze_owner.freeze({**row, "slices": (slice,)})
                             for row in sorted(
                                 shared.get(name, ()), key=lambda row: int(row["id"][1:])
                             )
@@ -5682,15 +4940,26 @@ def project_design(design, slice):
                     for name in ("decisions", "constraints")
                 ),
             ),
-            ("slices", Record(((slice, parts[slice]),)) if slice in parts else EMPTY),
+            (
+                "slices",
+                _record_owner.Record(((slice, parts[slice]),))
+                if slice in parts
+                else _empty_owner.EMPTY,
+            ),
         )
     )
 
 
 def affected_slices(previous: Handoff, new: Handoff) -> tuple[str, ...]:
     """Compute changes in slice-owned designs and cited shared record meaning."""
-    old_design, new_design = previous.design or EMPTY, new.design or EMPTY
-    old_own, new_own = old_design.get("slices", EMPTY), new_design.get("slices", EMPTY)
+    old_design, new_design = (
+        previous.design or _empty_owner.EMPTY,
+        new.design or _empty_owner.EMPTY,
+    )
+    old_own, new_own = (
+        old_design.get("slices", _empty_owner.EMPTY),
+        new_design.get("slices", _empty_owner.EMPTY),
+    )
     own_ids = old_own.keys() | new_own.keys()
     affected = {
         identity
@@ -5709,16 +4978,19 @@ def affected_slices(previous: Handoff, new: Handoff) -> tuple[str, ...]:
 
     def shared_changes(name):
         old_records = {
-            row["id"]: row for row in old_design.get("shared", EMPTY).get(name, ())
+            row["id"]: row
+            for row in old_design.get("shared", _empty_owner.EMPTY).get(name, ())
         }
         new_records = {
-            row["id"]: row for row in new_design.get("shared", EMPTY).get(name, ())
+            row["id"]: row
+            for row in new_design.get("shared", _empty_owner.EMPTY).get(name, ())
         }
         return frozenset(
             slice
             for identity in old_records.keys() | new_records.keys()
             for slice in changed_members(
-                old_records.get(identity, EMPTY), new_records.get(identity, EMPTY)
+                old_records.get(identity, _empty_owner.EMPTY),
+                new_records.get(identity, _empty_owner.EMPTY),
             )
         )
 
@@ -5728,31 +5000,6 @@ def affected_slices(previous: Handoff, new: Handoff) -> tuple[str, ...]:
             key=lambda identity: int(identity[1:]),
         )
     )
-
-
-def expanded(spec, value, facts):
-    """Use field meaning, not an F-shaped string, to recover authored values."""
-    if value is None or isinstance(value, UnavailableInput):
-        return value
-    if spec.kind == "text":
-        return facts if isinstance(facts, UnavailableInput) else facts[value]
-    if spec.kind == "choice":
-        return expanded(spec.index[value[spec.discriminator]], value, facts)
-    if spec.kind == "record":
-        return {
-            name: expanded(spec.index[name], child, facts)
-            if name in spec.index
-            else child
-            for name, child in value.items()
-        }
-    if spec.kind == "table":
-        return {
-            name: expanded(spec.members[0], child, facts)
-            for name, child in value.items()
-        }
-    if spec.kind == "array":
-        return tuple(expanded(spec.members[0], child, facts) for child in value)
-    return value
 
 
 def set_work(previous, values, slice=None, rework=False):
@@ -5786,7 +5033,7 @@ def prepare_work(previous, values, slice=None, rework=False):
         )
     current = (
         next(
-            row.get("work", EMPTY)
+            row.get("work", _empty_owner.EMPTY)
             for row in previous.product["slices"]
             if isinstance(row, Mapping) and row.get("id") == slice
         )
@@ -5823,11 +5070,13 @@ def _apply_work(previous, current, raw, slice):
         WORK, raw, current, previous.facts, previous.counters
     )
     if slice:
-        product = freeze(
+        product = _freeze_owner.freeze(
             {
                 **previous.product,
                 "slices": tuple(
-                    freeze({**row, "work": built}) if row["id"] == slice else row
+                    _freeze_owner.freeze({**row, "work": built})
+                    if row["id"] == slice
+                    else row
                     for row in previous.product["slices"]
                 ),
             }
@@ -5861,7 +5110,9 @@ class _SlicePromises:
     def payload(self, rows):
         if not self.supplied:
             return rows
-        replacements = Record(zip(self.owned, self.supplied, strict=False))
+        replacements = _record_owner.Record(
+            zip(self.owned, self.supplied, strict=False)
+        )
         removed = self.removed
         return (
             *(
@@ -5895,8 +5146,8 @@ class _SlicePromises:
 def _slice_promises(previous, values):
     scalar = parse_slice_id(values.slice)
     flags = (
-        *_check(array(TEXT), values.promises, "--promise"),
-        *_check(array(PROMISE_REFERENCE), values.cites, "--cites"),
+        *_check(_spec_builders_owner.array(TEXT), values.promises, "--promise"),
+        *_check(_spec_builders_owner.array(PROMISE_REFERENCE), values.cites, "--cites"),
         *(scalar.defects if isinstance(scalar, Refused) else ()),
     )
     if flags:
@@ -5909,18 +5160,20 @@ def _slice_promises(previous, values):
         return product
     if isinstance(design, UnavailableInput):
         return design
-    promises = (product or EMPTY).get("promises", ())
-    slices = (design or EMPTY).get("slices") or EMPTY
+    promises = (product or _empty_owner.EMPTY).get("promises", ())
+    slices = (design or _empty_owner.EMPTY).get("slices") or _empty_owner.EMPTY
     missing = _unavailable((promises, slices))
     if missing is not None:
         return missing
-    selected = slices.get(values.slice) or EMPTY
-    oracle = selected.get("public_oracle") or EMPTY
+    selected = slices.get(values.slice) or _empty_owner.EMPTY
+    oracle = selected.get("public_oracle") or _empty_owner.EMPTY
     shared = frozenset(
         identity
         for key, own in slices.items()
         if key != values.slice
-        for identity in (own.get("public_oracle") or EMPTY).get("promises", ())
+        for identity in (own.get("public_oracle") or _empty_owner.EMPTY).get(
+            "promises", ()
+        )
     )
     known = frozenset(row["id"] for row in promises)
     owned = tuple(
@@ -5938,7 +5191,7 @@ def _slice_promises(previous, values):
 @dataclass(frozen=True)
 class SliceValues:
     observation: str | None
-    design: Record
+    design: _record_owner.Record
     paradigm: str | None = None
     slice: str | None = None
     promises: tuple[str, ...] = ()
@@ -5948,7 +5201,7 @@ class SliceValues:
 
     @property
     def intent(self):
-        return freeze(
+        return _freeze_owner.freeze(
             {
                 "observation": self.observation,
                 **({"id": self.slice} if self.slice else {}),
@@ -5957,9 +5210,13 @@ class SliceValues:
 
 
 def set_slice(
-    previous: Handoff, values: SliceValues, *, programs: ProgramResolution = EMPTY
+    previous: Handoff,
+    values: SliceValues,
+    *,
+    programs: ProgramResolution = _empty_owner.EMPTY,
+    rules,
 ):
-    return finish(prepare_slice(previous, values, programs=programs))
+    return finish(prepare_slice(previous, values, programs=programs, rules=rules))
 
 
 def _missing_slice_flags(values):
@@ -5969,9 +5226,9 @@ def _missing_slice_flags(values):
             oracle=values.design.get("oracle"),
             command=values.design.get("verification"),
         )
-        public = values.design.get("public_oracle", EMPTY)
+        public = values.design.get("public_oracle", _empty_owner.EMPTY)
         if public is None:
-            public = EMPTY
+            public = _empty_owner.EMPTY
         if isinstance(public, Mapping):
             fields.update((name, public.get(name)) for name in PUBLIC_ORACLE.required)
     return tuple(
@@ -5991,7 +5248,7 @@ def _resolve_slice_values(previous, values, supplied):
         design = previous.design
         if isinstance(design, UnavailableInput):
             return design
-        slices = (design or EMPTY).get("slices", EMPTY)
+        slices = (design or _empty_owner.EMPTY).get("slices", _empty_owner.EMPTY)
         if isinstance(slices, UnavailableInput):
             return slices
         current = slices.get(scalar.value)
@@ -6011,7 +5268,7 @@ def _resolve_slice_values(previous, values, supplied):
         product = previous.product
         if isinstance(product, UnavailableInput):
             return product
-        slices = (product or EMPTY).get("slices", ())
+        slices = (product or _empty_owner.EMPTY).get("slices", ())
         if isinstance(slices, UnavailableInput):
             return slices
         target = next(
@@ -6054,7 +5311,9 @@ def _resolve_slice_values(previous, values, supplied):
             for row in (targets if change in changed else retained.get("targets", ()))
             if row["change"] == change
         )
-    return Built(replace(values, observation=observation, design=freeze(design)))
+    return Built(
+        replace(values, observation=observation, design=_freeze_owner.freeze(design))
+    )
 
 
 def _slice_observation_problems(previous, slice, observation):
@@ -6098,7 +5357,7 @@ def _slice_citation_problems(previous, values):
     design = previous.design
     if isinstance(design, UnavailableInput):
         return (design.defect,)
-    shared = (design or EMPTY).get("shared") or EMPTY
+    shared = (design or _empty_owner.EMPTY).get("shared") or _empty_owner.EMPTY
     if isinstance(shared, UnavailableInput):
         return (shared.defect,)
 
@@ -6107,7 +5366,11 @@ def _slice_citation_problems(previous, values):
             return ()
         problems = (
             *_unit_defects(cited),
-            *_check(array(Spec("reference", (kind,))), cited, "--" + flag),
+            *_check(
+                _spec_builders_owner.array(_spec_owner.Spec("reference", (kind,))),
+                cited,
+                "--" + flag,
+            ),
         )
         rows = shared.get(name, ())
         unavailable = _unit_defects(rows)
@@ -6132,11 +5395,11 @@ def _slice_citation_problems(previous, values):
 
 def _slice_membership(shared, identity, values):
     updates = {"decisions": values.decisions, "constraints": values.constraints}
-    return Record(
+    return _record_owner.Record(
         (
             name,
             tuple(
-                freeze(
+                _freeze_owner.freeze(
                     {
                         **row,
                         "slices": tuple(
@@ -6168,15 +5431,19 @@ def _slice_commands(previous, values):
     patch = normalize_input(SLICE_DESIGN, values.design).value
     return verification_commands(
         {
-            **(current if isinstance(current, Mapping) else EMPTY),
-            **(patch if isinstance(patch, Mapping) else EMPTY),
+            **(current if isinstance(current, Mapping) else _empty_owner.EMPTY),
+            **(patch if isinstance(patch, Mapping) else _empty_owner.EMPTY),
         },
         f"design.slices.{values.slice or 'new'}",
     )
 
 
 def prepare_slice(
-    previous: Handoff, values: SliceValues, *, programs: ProgramResolution = EMPTY
+    previous: Handoff,
+    values: SliceValues,
+    *,
+    programs: ProgramResolution = _empty_owner.EMPTY,
+    rules,
 ):
     values = replace(values, design=normalize_input(SLICE_DESIGN, values.design).value)
     observation, design_values, paradigm, slice, cites = (
@@ -6240,7 +5507,11 @@ def prepare_slice(
             else ()
         ),
         *(
-            _check(PUBLIC_ORACLE, EMPTY, f"design.slices.{slice}.public_oracle")
+            _check(
+                PUBLIC_ORACLE,
+                _empty_owner.EMPTY,
+                f"design.slices.{slice}.public_oracle",
+            )
             if isinstance(resolved, Built)
             and isinstance(promise_plan, Built)
             and not prose_slice
@@ -6262,7 +5533,9 @@ def prepare_slice(
             slice,
             None
             if isinstance(prior_design, UnavailableInput)
-            or isinstance((prior_design or EMPTY).get("slices"), UnavailableInput)
+            or isinstance(
+                (prior_design or _empty_owner.EMPTY).get("slices"), UnavailableInput
+            )
             else _prior_references(previous),
         ),
         *(
@@ -6284,10 +5557,6 @@ def prepare_slice(
     missing = _unavailable(product)
     if missing is not None:
         return checked(None, (missing.defect,))
-    if slice is None:
-        ceiling = slice_ceiling_defect(product.get("slices", ()))
-        if ceiling is not None:
-            return checked(None, (ceiling,))
     intent = values.intent
     observations = {
         row["id"]: observation if row["id"] == slice else row["observation"]
@@ -6344,7 +5613,7 @@ def prepare_slice(
         inspect_output(
             "product",
             serialize(
-                freeze(
+                _freeze_owner.freeze(
                     {
                         "outcome": "accepted",
                         "diagnostic": "",
@@ -6352,7 +5621,9 @@ def prepare_slice(
                     }
                 )
             ),
+            rules=rules,
         ),
+        rules=rules,
     )
     if isinstance(product_result, Refused):
         return product_result
@@ -6382,7 +5653,7 @@ def _apply_slice(previous, values, product, promises):
         for name, child in design_values.items()
         if not (prose_slice and name in _PROSE_FORBIDDEN)
     }
-    public = design_values.get("public_oracle") or EMPTY
+    public = design_values.get("public_oracle") or _empty_owner.EMPTY
     if prose_slice:
         public = {
             name: child
@@ -6401,12 +5672,14 @@ def _apply_slice(previous, values, product, promises):
     built, facts, counters = _build(
         SLICE_DESIGN, raw, None, current.facts, current.counters
     )
-    design = freeze(
+    design = _freeze_owner.freeze(
         {
             **(current.design or {}),
             "paradigm": selected,
             "shared": _slice_membership(
-                (current.design or {}).get("shared", EMPTY), identity, values
+                (current.design or {}).get("shared", _empty_owner.EMPTY),
+                identity,
+                values,
             ),
             "slices": {**(current.design or {}).get("slices", {}), identity: built},
         }
@@ -6425,7 +5698,11 @@ def _apply_slice(previous, values, product, promises):
 def snapshot_adrs(handoff, snapshot):
     if handoff.design is None:
         return handoff
-    return _prune(replace(handoff, design=freeze({**handoff.design, "adrs": snapshot})))
+    return _prune(
+        replace(
+            handoff, design=_freeze_owner.freeze({**handoff.design, "adrs": snapshot})
+        )
+    )
 
 
 def parse_slice_id(value, required=False):
@@ -6463,7 +5740,7 @@ def _slice_problems(value, references, required=False):
 class InvocationInput:
     verb: str
     action: str | None
-    values: Record
+    values: _record_owner.Record
     roots: Built | Refused
     scope: Built | Refused
     defects: tuple[Defect, ...]
@@ -6500,18 +5777,26 @@ _SCALAR_FLAGS = (
     "kind",
 )
 _EXTRA_FLAG_SPECS = (
-    ("support", array(LINE), "--support"),
-    ("create", array(LINE), "--create"),
-    ("extend", array(LINE), "--extend"),
-    ("promise", array(TEXT), "--promise"),
-    ("cites", array(PROMISE_REFERENCE), "--cites"),
-    ("decision", array(Spec("reference", ("D",))), "--decision"),
-    ("constraint", array(Spec("reference", ("K",))), "--constraint"),
+    ("support", _spec_builders_owner.array(LINE), "--support"),
+    ("create", _spec_builders_owner.array(LINE), "--create"),
+    ("extend", _spec_builders_owner.array(LINE), "--extend"),
+    ("promise", _spec_builders_owner.array(TEXT), "--promise"),
+    ("cites", _spec_builders_owner.array(PROMISE_REFERENCE), "--cites"),
+    (
+        "decision",
+        _spec_builders_owner.array(_spec_owner.Spec("reference", ("D",))),
+        "--decision",
+    ),
+    (
+        "constraint",
+        _spec_builders_owner.array(_spec_owner.Spec("reference", ("K",))),
+        "--constraint",
+    ),
 )
 _FLAG_SPEC_INDEX = MappingProxyType(
     {name: (spec, path) for name, spec, path in (*FLAG_SPECS, *_EXTRA_FLAG_SPECS)}
 )
-_INVOCATION_DEFAULTS = Record(
+_INVOCATION_DEFAULTS = _record_owner.Record(
     (
         *(
             (name, None)
@@ -6625,9 +5910,9 @@ def invocation(verb, action, flags, project_root_is_directory=True):
         if name in active and value is not None:
             spec, path = _FLAG_SPEC_INDEX[name]
             return _flag_unit(spec, value, path)
-        return freeze(value)
+        return _freeze_owner.freeze(value)
 
-    values = Record(
+    values = _record_owner.Record(
         (name, unit(name, default)) for name, default in _INVOCATION_DEFAULTS.items()
     )
     root_problems = (
@@ -6693,7 +5978,7 @@ def _invocation_slice(values):
         cites=values["cites"],
         decisions=values["decision"],
         constraints=values["constraint"],
-        design=Record(
+        design=_record_owner.Record(
             (
                 ("oracle", values["oracle"]),
                 ("verification", values["command"]),
@@ -6707,14 +5992,14 @@ def _invocation_slice(values):
                 (
                     "targets",
                     tuple(
-                        Record((("path", path), ("change", change)))
+                        _record_owner.Record((("path", path), ("change", change)))
                         for name, change in (("create", "Create"), ("extend", "Extend"))
                         for path in values[name]
                     ),
                 ),
                 (
                     "public_oracle",
-                    Record(
+                    _record_owner.Record(
                         (name, values[name])
                         for name in ("stimulus", "expected", "falsifier")
                     ),
@@ -6725,7 +6010,7 @@ def _invocation_slice(values):
 
 
 def _prior_references(previous):
-    if isinstance(previous, Record) and "reference_units" in previous:
+    if isinstance(previous, _record_owner.Record) and "reference_units" in previous:
         return previous["reference_units"]
     return previous._references
 
@@ -6735,7 +6020,7 @@ def _invocation_source(prior, scope):
         return None
     if isinstance(prior.result, Built):
         return prior.result.value
-    return Record(
+    return _record_owner.Record(
         (
             *prior.record_parts().items(),
             ("request", prior.part("request")),
@@ -6766,7 +6051,9 @@ def invocation_commands(call, prior, output=None):
     )
 
 
-def _invocation_transition(call, previous, output, programs, resolution=EMPTY):
+def _invocation_transition(  # noqa: PLR0913 - the coverage rule values are a declared input the rule decisions read as a value
+    call, previous, output, programs, resolution=_empty_owner.EMPTY, *, rules
+):
     values = call.values
     verb = call.verb
     if verb == "feature":
@@ -6788,6 +6075,7 @@ def _invocation_transition(call, previous, output, programs, resolution=EMPTY):
             output,
             programs=programs,
             resolution=resolution,
+            rules=rules,
         )
     if verb == "work":
         return prepare_work(
@@ -6805,22 +6093,29 @@ def _invocation_transition(call, previous, output, programs, resolution=EMPTY):
             rework=True,
         )
     if verb == "slice":
-        return prepare_slice(previous, _invocation_slice(values), programs=programs)
+        return prepare_slice(
+            previous, _invocation_slice(values), programs=programs, rules=rules
+        )
     return Built(PreparedHandoff(lambda: Built(previous)))
 
 
-def prepare_invocation(
+def prepare_invocation(  # noqa: PLR0913 - the coverage rule values are a declared input the rule decisions read as a value
     call: InvocationInput,
     previous: HandoffInput | None,
     output=None,
     *,
-    programs: ProgramResolution = EMPTY,
-    resolution=EMPTY,
+    programs: ProgramResolution = _empty_owner.EMPTY,
+    resolution=_empty_owner.EMPTY,
+    rules,
 ):
     """Inspect all produced argv/prior units; expose construction only after refusal is empty."""
     readable = isinstance(call.roots, Built) and isinstance(call.scope, Built)
     decoded = (
-        (output if isinstance(output, RoleInput) else inspect_output(call.verb, output))
+        (
+            output
+            if isinstance(output, RoleInput)
+            else inspect_output(call.verb, output, rules=rules)
+        )
         if call.verb in ROLE_SCHEMAS
         and output is not None
         and isinstance(call.roots, Built)
@@ -6845,7 +6140,9 @@ def prepare_invocation(
     )
     source = _invocation_source(prior, call.scope.value) if readable else None
     if source is not None or (readable and prior is None and call.verb == "feature"):
-        result = _invocation_transition(call, source, decoded, programs, resolution)
+        result = _invocation_transition(
+            call, source, decoded, programs, resolution, rules=rules
+        )
     elif (
         call.verb in ROLE_SCHEMAS
         and output is not None
@@ -6857,6 +6154,7 @@ def prepare_invocation(
                 _RoleApplication(call.verb, call.values["slice"], call.action),
                 decoded,
                 None,
+                rules=rules,
             ),
         )
     else:

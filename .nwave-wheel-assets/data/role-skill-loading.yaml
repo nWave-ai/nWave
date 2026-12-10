@@ -150,6 +150,7 @@ roles:
       nw-command-design-patterns: the selected builder route optimizes an existing command definition
       nw-command-optimization-workflow: the selected builder route optimizes an existing command definition
       nw-agent-evals: the selected builder route evaluates agent or skill behavior, or an existing projection is needed to validate a create, migrate, or merge result
+      nw-ab-create-skill: the selected builder route creates a new skill
       nw-ab-optimize-skill: an existing skill is requested for optimization directly or selected for optimization during agent migration; the procedure measures eligibility
   nw-agent-builder-reviewer:
     reviewer_of:

@@ -1,0 +1,110 @@
+# nwexpress schema fix-v1: a delivery that changes behaviour in a small, bounded way (a defect, a stale test, one rule). Two steps, the same at every size: fix and craft.
+# No design, algebra, model, probe, selfreview, handoff or examine step is due, and no brief is required before the packet.
+# review: the reviewer judges this delivery by the fix list of six closed rows, FIX-1 to FIX-6 (the fix subject of src/nwcore/review/questions.toml),
+#   at every size: packet prints them, review answer set refuses any other id, review close derives the verdict from them.
+#   The chain of the executor ends at the packet; the verdict is the reviewer's, and a round limit is an owner decision written in the merge message.
+# - fix: names each promise of the Request in one sentence, the tests that state it, and the red run. The tool runs the red command itself on the pre-feature
+#   tree with the declared test files copied over it and accepts it only when the report marks each mapped test as failed.
+# - craft: the green command passes after the change (its JUnit report is read by the tool) and the scorecard gives no new finding against the pre-feature tree.
+
+api = 1
+[reads]
+keys = ["review.max_rounds"]
+
+[[role]]
+id = "executor"
+
+[[role]]
+id = "reviewer"
+name_min_chars = 3 # review.py MIN_NAME_CHARS
+
+[[cycle]]
+id = "independent-review"
+kind = "review"
+role = "reviewer"
+limit_key = "review.max_rounds"
+verdicts_per_identity = "latest-wins"
+closes_findings_on = "green"
+
+[[step]]
+id = "fix"
+sizes = ["S", "M", "L"]
+title = "Name the promises and watch the tests fail"
+repeat = true
+replay = true
+help = "Name each promise of the Request in one sentence, write the tests that state them, map each promise to its test, and record the red run on the pre-feature tree."
+skills = ["nw-test-design-mandates"]
+
+[[step.field]]
+name = "request"
+kind = "paths"
+max_items = 1
+help = "The request file, exactly one."
+
+[[step.field]]
+name = "promises"
+kind = "list"
+help = "Each promise as 'P1: sentence', the behaviour the Request asks for, in words a user would use."
+
+[[step.field]]
+name = "tests"
+kind = "paths"
+help = "The test files the fix adds or changes, relative to the root. The red run copies exactly these files over the pre-feature tree, and each mapped test name must occur as a whole word in one of them."
+
+[[step.field]]
+name = "mapping"
+names_tests = true
+kind = "list"
+covers = "fix.promises"
+prefix_ids = true
+help = "Each promise as 'P1 => test that proves it'; every promise must appear."
+
+[[step.field]]
+name = "red"
+kind = "command"
+expect = "fail"
+runs_on = "pre-feature"
+must_fail = "mapping"
+report = "results"
+help = "The test command that must fail. It writes a JUnit XML report at the path of the results field. The tool runs it on the pre-feature tree with the declared test files copied over it and accepts it only when the report marks each mapped test as failed."
+
+[[step.field]]
+name = "results"
+kind = "paths"
+max_items = 1
+help = "The path, relative to the root, of the JUnit XML report the red or green command writes. The tool removes any earlier report at this path before the run."
+
+[[step]]
+id = "craft"
+sizes = ["S", "M", "L"]
+title = "Craft the change"
+needs = ["fix"]
+repeat = true
+replay = true
+help = "Implement the change until the tests pass; each attempt is one revision. The tool reads the test counts from the report the run writes."
+skills = ["nw-code-craftsmanship"]
+
+[[step.field]]
+name = "green"
+kind = "command"
+expect = "pass"
+report = "results"
+help = "The test command that must pass after the change. It writes a JUnit XML report at the path of the results field; a report that names no test refuses the record."
+
+[[step.field]]
+name = "results"
+kind = "paths"
+max_items = 1
+help = "The path, relative to the root, of the JUnit XML report the green command writes. The tool removes any earlier report at this path before the run."
+
+[[step.field]]
+name = "scorecard"
+kind = "command"
+compare_baseline = true
+help = "The scorecard command: lint and the other mechanical checks. It runs on this clone and on the pre-feature tree; the record gives the verdict against the pre-feature tree (new findings only)."
+
+[[step.field]]
+name = "typesafe"
+kind = "typesafe"
+required = false
+help = "The Jev outcome of this craft run: requested: REFERENCE, unavailable: REASON, refused: REASON, or no open choice. Optional: Jev never blocks the step."

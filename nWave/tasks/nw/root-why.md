@@ -64,5 +64,5 @@ Rex investigates 5 WHY levels with multi-causal branches, discovers race conditi
 ## Expected Outputs
 
 ```
-docs/analysis/root-cause-analysis-{problem}.md
+nwdes document write --kind analysis --name root-cause-analysis-{problem}.md --body-file PATH
 ```

@@ -1,0 +1,30 @@
+## FROM NWDES
+Feature: {{feature}}
+working directory: {{repo_root}}
+jev: {{jev}}
+{{header}}
+Request:
+{{request}}
+Product (the requirements of the feature as recorded: promises, journey, slices and scenarios):
+{{product}}
+Authority:
+{{authority}}
+{{request_size}}
+
+## Peer contact
+Shared rule: flow:findings-go-to-the-owner-directly (skill nw-cross-cutting-invariants); apply within existing role boundaries.
+
+## TASK
+Read and write only under the working directory. The subject is the feature's requirements: the product part above, read against the request. Separate evidence gaps from defects; each finding names its location, its obligation and its remedy, and its owner is product. A finding names a defect against an approved obligation or an applicable rule; a new outcome, constraint or completion condition is advice for the user, not a blocking finding, and an earlier agent record is no evidence the user approved it (`scope:proposal-is-not-an-obligation-until-the-user-accepts`, skill nw-cross-cutting-invariants).
+Answer each question below; a no is a finding against that question. Record every answer with nwdes review answer set --subject requirements --question ID --answer yes|no|not-judged --locator L. A no adds --expected T --observed T; a not-judged adds --reason T. A second answer to an id replaces the first. Example: nwdes review answer set --subject requirements --question ID --answer no --locator handoff.json:1 --expected "each promise has a scenario" --observed "a promise has none".
+{{questions_requirements}}
+Anything else, however true, is a note in the summary, not a finding.
+A no answer is the finding: it names its question, its locator, the expected and the observed behaviour. A defect outside the printed questions is a note: record it with nwdes review note add --subject requirements --what T --why T --how T --locator L; a note never blocks. Only a danger-floor defect (data loss or corruption, a wrong result without a signal, a security defect) blocks: record it with nwdes review finding add --subject requirements --observation R<n> --floor loss|silent-wrong|security --what T --why T --how T --locator L --owner O, citing an observation this review recorded.
+Record the review for the whole feature: it has no slice and no commit.
+
+## RECORD
+Record one observation of the reviewed feature: nwdes review observation add --subject requirements --text T. Then record the answers with nwdes review answer set.
+Then close with nwdes review close --subject requirements: nwdes derives accepted or rejected from the answers and takes no outcome word. A missing or not-judged binding answer refuses close. Keep every no answer's question, locator and remedy. No continuation.
+
+## FROM THE ROOT (verbatim)
+{{root_input}}

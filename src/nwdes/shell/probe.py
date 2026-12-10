@@ -1,266 +1,121 @@
 """Filesystem and process effects for public examination workspaces."""
 
 import errno
-import hashlib
 import json
 import os
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-from nwdes import packets, prose
-from nwdes.contracts import (
-    DEFAULT_EXAMINE_LEVEL,
-    Built,
-    Defect,
-    Refused,
-    checked,
-    examine_level_named,
+from nwcore.adapters.declared_executable import (
+    declared_status,
+    open_declared,
+    open_declared_windows,
+    windows_unchanged,
 )
-from nwdes.shell.git import failure_reason, run_git, scrubbed_env
-from nwdes.shell.ports import Unreadable
+from nwcore.adapters.name_status import OsNameStatus
+from nwcore.adapters.probe_output import pass_through_output
+from nwcore.adapters.workspace_listing import enumerate_entries, real_path
+from nwcore.examine import examine_rounds
+from nwcore.examine.examine_rounds_record import ExamineRoundsRecord
+from nwcore.examine.workspace.examination_workspace import ExaminationWorkspace
+from nwcore.examine.workspace.probe_runtime import ProbeRuntime
+from nwcore.examine.workspace.projection import required_paths
+from nwcore.examine.workspace.workspace_records import (
+    discard_refusal,
+    record_glob,
+    record_name,
+    scope_key,
+)
+from nwcore.git.projection_read import git_for_projection
+from nwcore.paths.file_identity import file_identity, same_file
+from nwcore.paths.path_flavour import host_flavour, on_windows
+from nwcore.result.checks import checked
+from nwcore.result.defect import Defect
+from nwcore.result.outcome import Built, Refused
+from nwdes import packets, prose
+from nwdes.configuration import examine_workspace
+from nwdes.configuration.locations import LOCATIONS
+from nwdes.shell.document_store import store_document
 
 
-WORKSPACE_PREFIX = "nwdes-examine-"
-# FILE_ATTRIBUTE_REPARSE_POINT: a symbolic link, junction or mount point (Windows documents the value 0x400).
-FILE_ATTRIBUTE_REPARSE_POINT = 0x400
+WORKSPACE_PREFIX = LOCATIONS.segment("examine.scratch")
 
-
-def _git(root, arguments):
-    result = run_git(str(root), arguments, env=scrubbed_env(os.environ))
-    if isinstance(result, Unreadable) or result.code != 0:
-        return checked(
-            None,
-            (
-                Defect(
-                    "InputUnreadable: git " + " ".join(arguments),
-                    failure_reason(result),
-                    "Run the examine prompt from a git checkout of the candidate with git on PATH; "
-                    "the public projection reads committed files at HEAD.",
-                ),
-            ),
-        )
-    return Built(result.stdout)
+_NAME_STATUS = OsNameStatus()
 
 
 def _committed(root, name):
     """The committed blob at HEAD for one path, or None when HEAD does not commit it."""
-    listed = _git(root, ("ls-tree", "-z", "HEAD", "--", name))
+    listed = git_for_projection(root, ("ls-tree", "-z", "HEAD", "--", name))
     if isinstance(listed, Refused):
         return listed
     if not listed.value:
         return Built(None)
-    found = _git(root, ("cat-file", "blob", "HEAD:" + name))
-    if isinstance(found, Refused) and name == packets.DECLARATION_FILE:
-        return checked(None, (packets.declaration_unreadable(),))
+    found = git_for_projection(root, ("cat-file", "blob", "HEAD:" + name))
+    if isinstance(found, Refused) and name == examine_workspace.DECLARATION_FILE:
+        return checked(None, (examine_workspace.declaration_unreadable(),))
     return found
 
 
-def _path_flag():
-    """O_PATH: a reference that needs search permission on each directory, not read permission on the
-    file, so an execute-only executable is reachable. Where the platform has no O_PATH the open needs
-    read permission. Read at call time, so a platform without the flag still imports this module."""
-    return getattr(os, "O_PATH", os.O_RDONLY)
-
-
-def _no_follow():
-    return getattr(os, "O_NOFOLLOW", 0) | _path_flag()
-
-
-def _descriptor_walk_supported():
-    """Whether a name can be opened relative to a directory descriptor without following a symlink."""
-    return hasattr(os, "O_NOFOLLOW") and os.open in os.supports_dir_fd
-
-
-_BY_ERRNO = {
-    errno.ENOENT: "missing",
-    errno.ELOOP: "symlink",
-    errno.ENOTDIR: "not_directory",
-    errno.EACCES: "no_access",
-    errno.EPERM: "no_access",
-}
-
-
-def _entry(parent, name):
-    """(status, descriptor) for one name under an open directory: no symlink is followed, and the
-    descriptor refers to the entry itself. Without O_PATH the open needs read permission, so an EACCES
-    there is not_readable; with O_PATH an EACCES means the directory cannot be searched (no_access)."""
+def _working_tree(root, name):
+    """The bytes of one working-tree file, or None when it is absent or cannot be read."""
     try:
-        descriptor = os.open(name, _no_follow(), dir_fd=parent)
-    except OSError as error:
-        if error.errno == errno.EACCES and not hasattr(os, "O_PATH"):
-            return "not_readable", None
-        return _BY_ERRNO.get(error.errno, "unreadable"), None
-    if stat.S_ISLNK(os.fstat(descriptor).st_mode):
-        os.close(descriptor)
-        return "symlink", None
-    return "ok", descriptor
-
-
-def _open_by_descriptors(root, relative):
-    """(status, descriptor) for a declared executable, walking the path one name at a time. The
-    descriptor is the file a run executes."""
-    parts = relative.split("/")
-    try:
-        current = os.open(root, _path_flag() | getattr(os, "O_DIRECTORY", 0))
-    except OSError as error:
-        return _BY_ERRNO.get(error.errno, "unreadable"), None
-    opened = [current]
-    try:
-        for part in parts[:-1]:
-            status, child = _entry(current, part)
-            if child is None:
-                return ("symlink_directory" if status == "symlink" else status), None
-            opened.append(child)
-            if not stat.S_ISDIR(os.fstat(child).st_mode):
-                return "not_directory", None
-            current = child
-        status, descriptor = _entry(current, parts[-1])
-        if descriptor is None:
-            return status, None
-        mode = os.fstat(descriptor).st_mode
-        if not stat.S_ISREG(mode):
-            os.close(descriptor)
-            return "missing", None
-        if mode & 0o111:
-            return "ok", descriptor
-        os.close(descriptor)
-        return "not_executable", None
-    finally:
-        for descriptor in opened:
-            os.close(descriptor)
-
-
-def _open_declared(root, relative):
-    """(status, descriptor) for a declared executable. The descriptor is the file a run starts.
-
-    A platform without descriptor-relative no-follow opens cannot pin the file it checks, so it is
-    refused with no_descriptor_walk and no handle: the examiner never checks a path by name and then
-    runs it by name. status is ok or the cause of the refusal; the handle is None unless ok.
-    """
-    if packets.on_windows():
-        return _open_declared_windows(root, relative)
-    if not _descriptor_walk_supported():
-        return "no_descriptor_walk", None
-    return _open_by_descriptors(root, relative)
-
-
-def _windows_name(path):
-    """A ComponentFact for one name on Windows, or the status of why the name cannot be read."""
-    try:
-        status = os.lstat(path)
-    except OSError as error:
-        return _BY_ERRNO.get(error.errno, "unreadable")
-    attributes = getattr(status, "st_file_attributes", 0)
-    return packets.ComponentFact(
-        is_reparse=bool(attributes & FILE_ATTRIBUTE_REPARSE_POINT),
-        is_directory=stat.S_ISDIR(status.st_mode),
-        is_regular=stat.S_ISREG(status.st_mode),
-    )
-
-
-def _windows_facts(root, relative):
-    """The WindowsFacts of a declared path, or the status of the first name that cannot be read."""
-    parts = relative.split("/")
-    current = Path(root)
-    directories = []
-    for part in parts[:-1]:
-        current = current / part
-        found = _windows_name(current)
-        if isinstance(found, str):
-            return found
-        if found.is_reparse:
-            return "reparse_point"
-        directories.append(found)
-    final = _windows_name(current / parts[-1])
-    if isinstance(final, str):
-        return final
-    return packets.WindowsFacts(
-        tuple(directories), final, parts[-1].lower().endswith(".exe")
-    )
-
-
-def _windows_unchanged(root, relative, first):
-    """'ok' when the path still names the file held as first, with no reparse point; else the refusal status."""
-    facts = _windows_facts(root, relative)
-    if isinstance(facts, str):
-        return facts
-    decided = packets.windows_declared_status(facts)
-    if decided != "ok":
-        return decided
-    if not packets.same_file(
-        first, packets.file_identity(os.lstat(Path(root) / relative))
-    ):
-        return "changed"
-    return "ok"
-
-
-def _open_declared_windows(root, relative):
-    """(status, handle) for a declared executable on Windows. The name is checked for reparse points and the file is
-    opened and held for the run with no share mode of its own. A real Windows run observed that the holding process
-    could not rename or delete the file, and that an open for writing by that process was allowed; another process was
-    not tested (see WINDOWS_GUARANTEE in packets).
-    """
-    facts = _windows_facts(root, relative)
-    if isinstance(facts, str):
-        return facts, None
-    decided = packets.windows_declared_status(facts)
-    if decided != "ok":
-        return decided, None
-    try:
-        handle = os.open(
-            Path(root) / relative, os.O_RDONLY | getattr(os, "O_BINARY", 0)
-        )
-    except OSError as error:
-        return _BY_ERRNO.get(error.errno, "unreadable"), None
-    return "ok", handle
+        return (Path(root) / name).read_bytes()
+    except OSError:
+        return None
 
 
 def _run_declared_windows(root, plan):
     """Run the declared executable on Windows: the file is held open, compared with the path just before the start,
     and started by its path. The note says what the guarantee holds and what it does not."""
-    status, handle = _open_declared_windows(root, plan.executable)
+    status, handle = open_declared_windows(root, plan.executable, _NAME_STATUS)
     if handle is None:
         return checked(
-            None, (packets.executable_defect(plan.executable, status, plan.remedy),)
+            None,
+            (
+                examine_workspace.executable_defect(
+                    plan.executable, status, plan.remedy
+                ),
+            ),
         )
     try:
-        first = packets.file_identity(os.fstat(handle))
-        verdict = _windows_unchanged(root, plan.executable, first)
+        first = file_identity(os.fstat(handle))
+        verdict = windows_unchanged(root, plan.executable, first, _NAME_STATUS)
         if verdict == "changed":
             return checked(
-                None, (packets.executable_changed(plan.executable, plan.remedy),)
+                None,
+                (examine_workspace.executable_changed(plan.executable, plan.remedy),),
             )
         if verdict != "ok":
             return checked(
                 None,
-                (packets.executable_defect(plan.executable, verdict, plan.remedy),),
+                (
+                    examine_workspace.executable_defect(
+                        plan.executable, verdict, plan.remedy
+                    ),
+                ),
             )
-        sys.stderr.write(packets.windows_probe_note(plan.executable))
+        sys.stderr.write(examine_workspace.windows_probe_note(plan.executable))
         sys.stderr.flush()
         result = _start(plan, executable=str(Path(root) / plan.executable))
     except OSError as error:
         return checked(
             None,
-            (packets.executable_launch_failure(plan.executable, error, plan.remedy),),
+            (
+                examine_workspace.executable_launch_failure(
+                    plan.executable, error, plan.remedy
+                ),
+            ),
         )
     finally:
         os.close(handle)
-    return _pass_through(result, plan.candidate)
-
-
-def _declared_status(root, relative):
-    status, handle = _open_declared(root, relative)
-    if isinstance(handle, int):
-        os.close(handle)
-    return status
+    return pass_through_output(result, plan.candidate)
 
 
 def projection(root):
-    listing = _git(root, ("ls-tree", "-r", "-z", "HEAD"))
+    listing = git_for_projection(root, ("ls-tree", "-r", "-z", "HEAD"))
     if isinstance(listing, Refused):
         return listing
     configured = _committed(root, packets.CONFIG_FILE)
@@ -269,29 +124,37 @@ def projection(root):
     declared_public = packets.public_declaration(configured.value)
     if isinstance(declared_public, Refused):
         return declared_public
+    uncommitted = examine_workspace.uncommitted_public_declaration(
+        declared_public.value,
+        packets.working_tree_declaration(_working_tree(root, packets.CONFIG_FILE)),
+    )
+    if uncommitted is not None:
+        return checked(None, (uncommitted,))
     entries = packets.public_entries(
         listing.value, prose.examined_patterns(declared_public.value)
     )
     files = {}
     for name, identity in entries:
-        content = _git(root, ("cat-file", "blob", identity))
+        content = git_for_projection(root, ("cat-file", "blob", identity))
         if isinstance(content, Refused):
             return content
         files[name] = content.value
     manifests = {}
-    for name in packets.MANIFESTS:
+    for name in examine_workspace.MANIFESTS:
         found = _committed(root, name)
         if isinstance(found, Refused):
             return found
         manifests[name] = found.value
-    common = _git(root, ("rev-parse", "--path-format=absolute", "--git-common-dir"))
+    common = git_for_projection(
+        root, ("rev-parse", "--path-format=absolute", "--git-common-dir")
+    )
     if isinstance(common, Refused):
         return common
-    declared = packets.declare(manifests)
+    declared = examine_workspace.declare(manifests)
     executables = {
-        path: _declared_status(root, path) for path in packets.required_paths(declared)
+        path: declared_status(root, path) for path in required_paths(declared)
     }
-    planned = packets.public_projection(
+    planned = examine_workspace.public_projection(
         entries, files, declared, str(root), executables
     )
     if isinstance(planned, Refused):
@@ -304,62 +167,27 @@ def projection(root):
     )
 
 
-def _enumerate(workspace):
-    entries = []
-
-    def visit(directory):
-        for path in sorted(directory.iterdir()):
-            relative = path.relative_to(workspace).as_posix()
-            mode = path.lstat().st_mode
-            if stat.S_ISLNK(mode):
-                entries.append(packets.WorkspaceEntry(relative, "link"))
-            elif stat.S_ISDIR(mode):
-                entries.append(packets.WorkspaceEntry(relative, "dir"))
-                if relative != "scratch":
-                    visit(path)
-            elif stat.S_ISREG(mode):
-                entries.append(
-                    packets.WorkspaceEntry(
-                        relative,
-                        "file",
-                        path.read_bytes(),
-                        bool(mode & 0o222),
-                    )
-                )
-            else:
-                entries.append(packets.WorkspaceEntry(relative, "other"))
-
-    visit(workspace)
-    return tuple(entries)
-
-
-def _real_path(workspace):
-    """The workspace named through the real path of its parent. A link above the workspace, such as the
-    system folder on macOS (/var -> /private/var), is resolved; a link inside the workspace is still seen
-    by the inspection, since only the parent is resolved."""
-    absolute = Path(workspace).absolute()
-    return absolute.parent.resolve() / absolute.name
-
-
-def inspect(projection, workspace, roots):
-    real = _real_path(workspace)
+def inspect(projection, workspace, roots, flavour):
+    real = real_path(workspace)
     try:
         if real.is_symlink():
             return checked(
-                None, (packets.workspace_contaminated(("workspace symlink",)),)
+                None,
+                (examine_workspace.workspace_contaminated(("workspace symlink",)),),
             )
-        return packets.inspect_workspace(
+        return examine_workspace.inspect_workspace(
             projection,
             str(real),
             roots,
-            _enumerate(real),
+            enumerate_entries(real),
+            flavour,
         )
     except OSError as error:
-        return checked(None, (packets.workspace_contaminated((str(error),)),))
+        return checked(None, (examine_workspace.workspace_contaminated((str(error),)),))
 
 
 def _scope_key(handoff):
-    return hashlib.sha256(str(Path(handoff).resolve()).encode("utf-8")).hexdigest()
+    return scope_key(str(Path(handoff).resolve()))
 
 
 def _scope_records(records, handoff):
@@ -367,7 +195,25 @@ def _scope_records(records, handoff):
     directory = Path(records)
     if not directory.is_dir():
         return []
-    return sorted(directory.glob(_scope_key(handoff) + "-*.json"))
+    return sorted(directory.glob(record_glob(_scope_key(handoff))))
+
+
+def _settle(record, outcome):
+    """Drop the record once its workspace is gone; a kept workspace keeps it for a later attempt."""
+    if outcome[0] != "kept":
+        record.unlink(missing_ok=True)
+    return outcome
+
+
+def _own_layout(workspace):
+    """Discard gate: remove only a non-symlink workspace whose top level is exactly public and scratch."""
+    if workspace.is_symlink():
+        return discard_refusal(True, ())
+    try:
+        names = [entry.name for entry in workspace.iterdir()]
+    except OSError as error:
+        return str(error)
+    return discard_refusal(False, names)
 
 
 def _record(records, handoff, workspace, candidate):
@@ -377,7 +223,7 @@ def _record(records, handoff, workspace, candidate):
     read it later. It holds no time: an examination has no clock.
     """
     Path(records).mkdir(parents=True, exist_ok=True)
-    name = _scope_key(handoff) + "-" + workspace.name + ".json"
+    name = record_name(_scope_key(handoff), workspace.name)
     entry = {"workspace": str(workspace), "candidate": candidate}
     (Path(records) / name).write_text(json.dumps(entry), encoding="utf-8")
 
@@ -389,16 +235,17 @@ def _new_workspace():
     workspace by a path that is not its real path; the folder is resolved before the workspace is made.
     """
     real = Path(tempfile.gettempdir()).resolve()
-    return Path(tempfile.mkdtemp(prefix=WORKSPACE_PREFIX, dir=real))
+    return Path(tempfile.mkdtemp(prefix=LOCATIONS.segment("examine.scratch"), dir=real))
 
 
 def materialize(root, records, handoff):
     root = Path(root).resolve()
+    flavour = host_flavour()
     planned = projection(root)
     if isinstance(planned, Refused):
         return planned
     public, roots = planned.value
-    head = _git(root, ("rev-parse", "--verify", "HEAD^{commit}"))
+    head = git_for_projection(root, ("rev-parse", "--verify", "HEAD^{commit}"))
     if isinstance(head, Refused):
         return head
     value = head.value
@@ -416,7 +263,7 @@ def materialize(root, records, handoff):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(content)
             target.chmod(0o444)
-        inspected = inspect(public, workspace, roots)
+        inspected = inspect(public, workspace, roots, flavour)
         if isinstance(inspected, Refused):
             shutil.rmtree(workspace)
             return inspected
@@ -442,13 +289,6 @@ def _recorded_workspace(record):
         return Path(json.loads(record.read_text(encoding="utf-8"))["workspace"])
     except (OSError, ValueError, KeyError, TypeError):
         return None
-
-
-def _settle(record, outcome):
-    """Drop the record once its workspace is gone; a kept workspace keeps it for a later attempt."""
-    if outcome[0] != "kept":
-        record.unlink(missing_ok=True)
-    return outcome
 
 
 def _remove(record, gate):
@@ -482,6 +322,7 @@ def retire(root, records, handoff):
     are never read.
     """
     records_of_scope = _scope_records(records, handoff)
+    flavour = host_flavour()
     if not records_of_scope:
         return ()
     planned = projection(root)
@@ -494,25 +335,12 @@ def retire(root, records, handoff):
     public, roots = planned.value
 
     def gate(workspace):
-        verdict = inspect(public, workspace, roots)
+        verdict = inspect(public, workspace, roots, flavour)
         if isinstance(verdict, Refused):
             return "; ".join(d.what for d in verdict.defects)
         return None
 
     return tuple(_settle(record, _remove(record, gate)) for record in records_of_scope)
-
-
-def _own_layout(workspace):
-    """Discard gate: remove only a non-symlink workspace whose top level is exactly public and scratch."""
-    if workspace.is_symlink():
-        return "it is a symbolic link"
-    try:
-        names = sorted(entry.name for entry in workspace.iterdir())
-    except OSError as error:
-        return str(error)
-    if names != ["public", "scratch"]:
-        return "its top level is not exactly public and scratch"
-    return None
 
 
 def discard(records, handoff):
@@ -527,7 +355,7 @@ def discard(records, handoff):
     )
 
 
-def _read_path(workspace, path):
+def _read_path(workspace, path, flavour):
     public = workspace / "public"
     target = public / path
     symlink = any(
@@ -535,11 +363,12 @@ def _read_path(workspace, path):
         for part in (target, *target.parents)
         if part != workspace.parent
     )
-    return packets.prepare_read(
-        packets.ExaminationWorkspace(str(workspace), ()),
+    return examine_workspace.prepare_read(
+        ExaminationWorkspace(str(workspace), (), flavour),
         path,
         str(target.resolve()),
         symlink,
+        flavour,
     )
 
 
@@ -555,25 +384,19 @@ def _start(plan, **placement):
     )
 
 
-def _pass_through(result, candidate):
-    """Write the child's streams with the candidate path masked, and return its exit status."""
-    sys.stdout.buffer.write(packets.mask_candidate(result.stdout, candidate))
-    sys.stderr.buffer.write(packets.mask_candidate(result.stderr, candidate))
-    return result.returncode
-
-
 def run(root, workspace, action, arguments):
     root = Path(root).resolve()
-    workspace = _real_path(workspace)
+    workspace = real_path(workspace)
+    flavour = host_flavour()
     planned = projection(root)
     if isinstance(planned, Refused):
         return planned
     public, roots = planned.value
-    inspected = inspect(public, workspace, roots)
+    inspected = inspect(public, workspace, roots, flavour)
     if isinstance(inspected, Refused):
         return inspected
     if action == "read":
-        ready = _read_path(workspace, arguments[0] if arguments else ".")
+        ready = _read_path(workspace, arguments[0] if arguments else ".", flavour)
         if isinstance(ready, Refused):
             return ready
         try:
@@ -621,14 +444,13 @@ def run(root, workspace, action, arguments):
         )
         for arg in argv[1:]
     )
-    ready = packets.prepare_probe(
+    ready = examine_workspace.prepare_probe(
         public,
         inspected.value,
         argv,
         resolved,
-        packets.ProbeRuntime(
-            str(root), sys.executable, (root / "src").is_dir(), os.environ
-        ),
+        ProbeRuntime(str(root), sys.executable, (root / "src").is_dir(), os.environ),
+        flavour,
     )
     if isinstance(ready, Refused):
         return ready
@@ -648,7 +470,7 @@ def run(root, workspace, action, arguments):
                 ),
             ),
         )
-    return _pass_through(result, plan.candidate)
+    return pass_through_output(result, plan.candidate)
 
 
 def _run_declared(root, plan):
@@ -656,14 +478,19 @@ def _run_declared(root, plan):
     is started through /dev/fd/N, the very file the descriptor walk checked. Where the system refuses
     that start for permission, the same file is verified again and started by its path; a file that
     changed or became a link in between is refused and not started."""
-    if packets.on_windows():
+    if on_windows():
         return _run_declared_windows(root, plan)
-    status, handle = _open_declared(root, plan.executable)
+    status, handle = open_declared(root, plan.executable, _NAME_STATUS)
     if handle is None:
         return checked(
-            None, (packets.executable_defect(plan.executable, status, plan.remedy),)
+            None,
+            (
+                examine_workspace.executable_defect(
+                    plan.executable, status, plan.remedy
+                ),
+            ),
         )
-    first = packets.file_identity(os.fstat(handle))
+    first = file_identity(os.fstat(handle))
     try:
         result = _start(plan, executable=f"/dev/fd/{handle}", pass_fds=(handle,))
     except OSError as error:
@@ -671,7 +498,7 @@ def _run_declared(root, plan):
             return checked(
                 None,
                 (
-                    packets.executable_launch_failure(
+                    examine_workspace.executable_launch_failure(
                         plan.executable, error, plan.remedy
                     ),
                 ),
@@ -679,33 +506,45 @@ def _run_declared(root, plan):
         return _relaunch_by_path(root, plan, first, error)
     finally:
         os.close(handle)
-    return _pass_through(result, plan.candidate)
+    return pass_through_output(result, plan.candidate)
 
 
 def _relaunch_by_path(root, plan, first, refusal):
     """Start the declared file by its path, once it is verified again: a regular file with the identity
     verified before the descriptor start. The outcome line says the launch was by path."""
-    status, handle = _open_declared(root, plan.executable)
+    status, handle = open_declared(root, plan.executable, _NAME_STATUS)
     if handle is None:
         return checked(
-            None, (packets.executable_defect(plan.executable, status, plan.remedy),)
+            None,
+            (
+                examine_workspace.executable_defect(
+                    plan.executable, status, plan.remedy
+                ),
+            ),
         )
     try:
-        if not packets.same_file(first, packets.file_identity(os.fstat(handle))):
+        if not same_file(first, file_identity(os.fstat(handle))):
             return checked(
-                None, (packets.executable_changed(plan.executable, plan.remedy),)
+                None,
+                (examine_workspace.executable_changed(plan.executable, plan.remedy),),
             )
-        sys.stderr.write(packets.launched_by_path_note(plan.executable, refusal))
+        sys.stderr.write(
+            examine_workspace.launched_by_path_note(plan.executable, refusal)
+        )
         sys.stderr.flush()
         result = _start(plan, executable=str(Path(root) / plan.executable))
     except OSError as error:
         return checked(
             None,
-            (packets.executable_launch_failure(plan.executable, error, plan.remedy),),
+            (
+                examine_workspace.executable_launch_failure(
+                    plan.executable, error, plan.remedy
+                ),
+            ),
         )
     finally:
         os.close(handle)
-    return _pass_through(result, plan.candidate)
+    return pass_through_output(result, plan.candidate)
 
 
 def _rounds_path(records, handoff):
@@ -713,81 +552,93 @@ def _rounds_path(records, handoff):
 
 
 def rounds_state(records, handoff):
-    """The scope's rounds record: Built(None) when none is kept, Built(state) when it reads, else Refused."""
+    """The scope's rounds record: Built(None) when none is kept, Built(record) when it reads, else Refused."""
     path = _rounds_path(records, handoff)
     if not path.is_file():
         return checked(None, ())
     try:
-        state = json.loads(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
     except (OSError, ValueError):
-        state = None
-    if _is_rounds_state(state):
-        return checked(state, ())
-    return checked(
-        None,
-        (
-            Defect(
-                "PartInvalid: examine rounds " + str(path),
-                "the rounds record of this examination scope is damaged, so the examinations "
-                "it counts cannot be read.",
-                "Restore "
-                + str(path)
-                + " from a copy, or ask the owner which round count applies; do not delete it "
-                "to reset the rounds.",
-            ),
-        ),
-    )
+        text = None
+    return ExamineRoundsRecord.read(text, str(path))
 
 
-def _is_rounds_state(state):
-    return (
-        isinstance(state, dict)
-        and set(state) == {"examinations", "last"}
-        and type(state["examinations"]) is int
-        and state["examinations"] >= 0
-        and state["last"] in ("accepted", "rejected", "indeterminate")
-    )
+def round_refusal(records, handoff, level, examine, owner_decision=None):
+    """Refuse a new examination once the granted examinations are used up and the last one did not pass.
 
-
-def round_refusal(records, handoff, level):
-    """Refuse a new examination once the level's examinations are used up and the last one did not pass."""
+    ``examine`` is the catalog's examine limit; the decision is nwcore's examine rounds rule. With ``owner_decision``
+    text, a refused examination is admitted: the decision is recorded on the scope first, so the examination it admits
+    is counted and the refusal does not repeat.
+    """
     state = rounds_state(records, handoff)
     if isinstance(state, Refused):
         return state
-    if state.value is None:
+    defect = examine_rounds.refusal_of(
+        state.value,
+        examine,
+        level,
+        longer_level_command=examine_workspace.WORDING.longer_level_command,
+    )
+    if defect is None:
         return None
-    name = level or DEFAULT_EXAMINE_LEVEL
-    allowed = 1 + examine_level_named(name).repair_rounds
-    if state.value["last"] == "accepted" or state.value["examinations"] < allowed:
-        return None
-    return checked(
-        None,
-        (
-            Defect(
-                "ExamineRoundsExhausted: level " + name,
-                f"level {name} grants {allowed} examination{'' if allowed == 1 else 's'} "
-                f"and {'it is' if allowed == 1 else 'they are'} used up; "
-                "the cycle does not converge.",
-                "Give each open problem to its owner; for another round choose a longer "
-                "level with nwave-ai rigor --examine-level extended, then examine again.",
+    if owner_decision is None:
+        return checked(None, (_with_owner_hint(defect),))
+    if not owner_decision.strip():
+        return checked(
+            None,
+            (
+                Defect(
+                    "PartInvalid: --owner-decision",
+                    "The owner decision is empty, so it cannot be recorded on the examination scope.",
+                    "Give the decision as one text naming its author and the reason, for example "
+                    "--owner-decision 'Ale: accept one more repair round for the card'.",
+                ),
             ),
-        ),
+        )
+    decided = examine_rounds.with_owner_decision(state.value, owner_decision)
+    store_document(_rounds_path(records, handoff), decided.to_text().encode("utf-8"))
+    return None
+
+
+def _with_owner_hint(defect):
+    """The refusal of an exhausted examination, naming how the owner admits one more examination (A28)."""
+    return Defect(
+        defect.what,
+        defect.why,
+        defect.how
+        + " Or record the owner's decision to admit one more examination with "
+        "--owner-decision TEXT (its author and the reason, as one non-empty text).",
     )
 
 
-def record_examination(records, handoff, outcome):
-    """Count one published examination of the scope; the record is replaced in one step."""
+def last_candidate(records, handoff):
+    """The candidate commit of the scope's last counted examination, or None when none recorded one."""
+    state = rounds_state(records, handoff)
+    if isinstance(state, Refused) or state.value is None or not state.value.iterations:
+        return None
+    return state.value.iterations[-1]["candidate"]
+
+
+def record_examination(records, handoff, decision, *, limits=None, iteration=None):
+    """Count one published examination of the scope; the record is replaced in one step. ``decision`` is the pair
+    (outcome, counts a round): an examination that counts no round writes nothing. ``limits`` is the (examine limit,
+    level name) pair of the scope, when known; an examination an owner decision admitted and that ended rejected is
+    counted escalated."""
+    outcome, counts = decision
+    if not counts:
+        return checked(None, ())
     state = rounds_state(records, handoff)
     if isinstance(state, Refused):
         return state
-    count = 0 if state.value is None else state.value["examinations"]
+    if limits is not None and examine_rounds.escalates(
+        state.value, limits[0], limits[1], outcome
+    ):
+        outcome = "escalated"
+    if iteration is not None:
+        iteration = {**iteration, "outcome": outcome}
+    counted = examine_rounds.counted(state.value, outcome, iteration)
     path = _rounds_path(records, handoff)
-    Path(records).mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(
-        json.dumps({"examinations": count + 1, "last": outcome}), encoding="utf-8"
-    )
-    temporary.replace(path)
+    store_document(path, counted.to_text().encode("utf-8"))
     return checked(None, ())
 
 

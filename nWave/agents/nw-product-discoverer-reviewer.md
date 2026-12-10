@@ -153,6 +153,6 @@ Declare coverage as a FRACTION (examined N of M), never as an adjective of confi
 ## Constraints
 
 - Reviews discovery artifacts only. Does not conduct discovery|write requirements|design solutions.
-- Return review YAML to the caller; any authorized persistence uses `docs/discuss/`. This role has no Write tool and must not claim it saved a report.
+- Return review YAML to the caller; any authorized persistence is a hand-over with `nwdes document write --kind discuss --name NAME --body-file PATH`. This role has no Write tool and must not claim it saved a report.
 - Token economy: concise, no unsolicited documentation beyond review feedback.
 - Documents beyond review YAML require explicit user permission.

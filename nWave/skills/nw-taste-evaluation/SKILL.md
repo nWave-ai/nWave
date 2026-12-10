@@ -122,9 +122,9 @@ Assemble all scores into a weighted matrix.
 
 Produce top 3 options from the scoring matrix.
 
-Carry each option's handle and `name_origin` (with its user-words quote) from `options-raw.md` into the scoring table in taste-evaluation.md unchanged — handles are internal cross-references and carry no scoring weight (handle rule: `nw-requester-words` rule 5).
+Carry each option's handle and `name_origin` (with its user-words quote) from `diverge-options-raw.md` into the scoring table in diverge-taste-evaluation.md unchanged — handles are internal cross-references and carry no scoring weight (handle rule: `nw-requester-words` rule 5).
 
-For each of the top 3, provide in recommendation.md:
+For each of the top 3, provide in diverge-recommendation.md:
 
 ```
 ### [The mechanism, in the requester's vocabulary] — Score [X.XX]
@@ -137,7 +137,7 @@ For each of the top 3, provide in recommendation.md:
 
 **Recommendation**: Identify the top option with a one-paragraph rationale grounded in the scoring — not preference. If the top option has a critical weakness, flag it explicitly. Phrase the recommendation by mechanism in the requester's vocabulary; a coined handle stays in the scoring table and no handle is cited as a label.
 
-**New-term marker `[new]`**: mark new terms in recommendation.md, the DIVERGE-RESULT block and every summary written for the requester exactly as `nw-requester-words` rules 3-4 say, e.g. "a pay-per-question inbox [new]"; write "your X" only per rule 6.
+**New-term marker `[new]`**: mark new terms in diverge-recommendation.md, the DIVERGE-RESULT block and every summary written for the requester exactly as `nw-requester-words` rules 3-4 say, e.g. "a pay-per-question inbox [new]"; write "your X" only per rule 6.
 
 ---
 
@@ -155,19 +155,19 @@ For each of the top 3, provide in recommendation.md:
 
 ## DIVERGE Output for Taste Phase
 
-Produce `docs/feature/{feature-id}/diverge/taste-evaluation.md` and `recommendation.md`:
+Produce `diverge-taste-evaluation.md` and `diverge-recommendation.md`, handed over with `nwdes document write --kind feature --feature {feature-id} --name diverge-NAME --body-file PATH`:
 
-**taste-evaluation.md**:
+**diverge-taste-evaluation.md**:
 1. DVF filter table (eliminations documented)
 2. Weights selected and rationale
 3. Full scoring matrix for surviving options
 4. Score breakdown per criterion per option
 
-**recommendation.md**:
+**diverge-recommendation.md**:
 1. Top 3 options, each headed and described by mechanism (no coined handles, no handle as a label), with pro/con/risk/hire-criteria
 2. Recommended option with rationale
 3. Dissenting case (which option the scoring almost chose instead, described by mechanism, and why)
 4. Decision for DISCUSS wave: "Proceed with [the mechanism in the requester's vocabulary; new terms marked `[new]`], assuming [key risk] is acceptable"
-5. `## For the requester` — the summary the host relays as written, from recommendation.md itself: recommended and dissent directions in plain words, written before peer review so the reviewer checks the text the requester reads; the DIVERGE-RESULT recommended/dissent lines copy it verbatim
+5. `## For the requester` — the summary the host relays as written, from diverge-recommendation.md itself: recommended and dissent directions in plain words, written before peer review so the reviewer checks the text the requester reads; the DIVERGE-RESULT recommended/dissent lines copy it verbatim
 
 **Gate**: Recommendation must be derivable from the scoring matrix. Any mismatch between scores and recommendation must be explicitly justified with weight adjustment.

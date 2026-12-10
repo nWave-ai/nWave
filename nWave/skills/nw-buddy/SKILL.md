@@ -13,6 +13,7 @@ Load only the matching narrow knowledge skill:
 - `nw-rigor` for review rounds, examine level, models, documents, hosts and explicit Codex or Claude model configuration;
 - `nw-auto` for delivery authority, LLM-owned S/M/L assessment, wave choice and interaction level;
 - `nw-swarm` for running several lanes in parallel with one lane orchestrator each;
+- the guide `https://github.com/nWave-ai/nWave/blob/main/docs/guides/upgrading-a-project.md` to move a project that already runs nWave to a newer version: read it, then run its steps in order;
 - `nw-buddy-project-reading` for current project state; and
 - `nw-buddy-ssot-knowledge` for authority conflicts.
 

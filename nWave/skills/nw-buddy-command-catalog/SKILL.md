@@ -24,12 +24,12 @@ current options. Use `nwdes <verb> [<action>] --help` before composing an argv.
 | Author acceptance coverage | The acceptance designer uses generated `nwdes acceptance` verbs for the selected slice |
 | Supply platform advice | Give semantic platform facts to the coordinating architect through the generated prompt's `--root-context`, not a separate constructor |
 | Prepare review or public examination evidence | `nwdes packet`; the host captures observations |
-| Review a candidate | Native installed reviewer records with `nwdes review finding add/close` |
+| Review a candidate | Native installed reviewer records `nwdes review answer set` per printed question; a binding `no` rejects through the derived `close`, which then needs `--basis`; a binding `not-judged` keeps the review incomplete; `note add` only for an outside-list defect (never blocks); danger-floor `finding add` only for a loss, silent-wrong or security defect; then `close` without `--outcome` |
 | Fix or revise public expectations | `nwdes expectations row add/close`; revisions use `open --from-current`, then `close --revise` |
 | Record examiner verdicts | `nwdes examine verdict set/close` |
 | Implement and verify | Native installed crafter records with `nwdes craft file add/command add/close`; the host runs each declared RED/GREEN command once, and the root consumes its attributed evidence |
 | Isolate and integrate feature work | `nwdes lane open`, `compose`, `integrate` (fast-forwards trunk, then removes the lane) |
-| Set review rounds, examine level, models, documents, hosts | `nw-rigor`, then one `nwave-ai rigor --show` / `--yes --review-rounds` / `--examine-level` / `--models` / `--model-set` / `--documents` / `--document-language` / `--hosts`; provider/model alone: `nwave-ai model set`; the host invokes models |
+| Set review rounds, examine level, examined sizes, per-slice review sizes, models, documents, hosts | `nw-rigor`, then one `nwave-ai rigor --show` / `--yes --review-rounds` / `--examine-level` / `--examine-sizes` / `--review-slice-sizes` / `--models` / `--model-set` / `--documents` / `--document-language` / `--hosts`; provider/model alone: `nwave-ai model set`; the host invokes models |
 | Diagnose an installation | `nwave-ai doctor` |
 | Commit authorized changes | `git commit`; `nwave-ai attribution` governs the trailer |
 

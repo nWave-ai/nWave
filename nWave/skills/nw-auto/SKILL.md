@@ -71,7 +71,7 @@ records its own values and closes its draft:
 | Expectations author | `nwdes expectations row add/close`; revisions use `open --from-current`, then `close --revise` |
 | Examiner | `nwdes examine verdict set/close` |
 | Crafter | `nwdes craft file add/command add/close` |
-| Independent reviewer | `nwdes review finding add/close` |
+| Independent reviewer | `nwdes review answer set` per printed question; a binding `no` rejects through the derived `close`, which then needs `--basis`; a binding `not-judged` keeps the review incomplete; `note add` only for a defect outside the printed questions (never blocks); danger-floor `finding add` only for a loss, silent-wrong or security defect; then `close` without `--outcome` |
 
 The host writes no JSON and copies no reply into a constructor. For each role the
 route invokes, it passes that role's generated `nwdes prompt` bundle verbatim, and
@@ -94,8 +94,8 @@ composition, invoke the final whole-candidate independent review, then the
 source-blind public-perspective EXAMINE, using `nwdes packet` and each role's prompt.
 Reviewers record findings with review verbs; the examiner judges the user's actual
 observations. The final reviewer owns selection and sufficiency of the touched-file
-selected tests. It reuses a complete applicable native result (host, CI or the normal
-commit hook) whose source, test, argv and runtime inputs are unchanged, citing its
+selected tests. It reuses a complete applicable native result (host or CI) whose source,
+test, argv and runtime inputs are unchanged, citing its
 original operator and run; it executes only missing or affected checks, once. Reuse
 never waives a check.
 

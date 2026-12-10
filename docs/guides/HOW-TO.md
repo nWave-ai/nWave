@@ -16,6 +16,7 @@ paste and who runs what.
 | [Fix a bug](./nwdes/fix-bug.md) | Route one observed defect through the lean nwdes route | Intermediate |
 | [Use feature lanes](./nwdes/use-lanes.md) | Isolate one feature in its own worktree and integrate it without rewriting trunk | Intermediate |
 | [Run features in parallel](./nwdes/throughput-and-swarm.md) | Throughput and swarm on one box: when to open lanes, capacity admission, integrate and close | Advanced |
+| [Deliver a change with nwexpress](./nwexpress/README.md) | What nwexpress is and how to run one delivery: lane, steps, review, slices, and several lanes at once | Intermediate |
 | [Deliver a slice with scenario-to-row mapping](./how-to-deliver-wave-step-scenario-mapping/) | One acceptance scenario per acceptance row, observed RED then GREEN, on the nwdes route | Intermediate |
 | [Resolve an outcomes collision](./howto-resolve-outcomes-collision.md) | Triage an `nwave-ai outcomes check` flag against an existing outcome | Intermediate |
 | [Invoke reviewer agents](./invoke-reviewer-agents/) | Request peer reviews from reviewer agents | Intermediate |

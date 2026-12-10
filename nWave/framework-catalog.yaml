@@ -1,5 +1,5 @@
 name: nWave
-version: 4.9.0
+version: 4.11.0
 description: "Comprehensive DISCOVER\u2192DIVERGE\u2192DISCUSS\u2192DESIGN\u2192DEVOPS\u2192\
   DISTILL\u2192DELIVER methodology with visual architecture lifecycle management"
 author: nWave Team
@@ -521,19 +521,14 @@ commands:
     - research_document
   express:
     description: Use when a bounded change must be delivered with recorded steps,
-      an independent review and, for size L, an examination, without opening an nwdes
-      lane; it is not the spine and not nwdes. It needs the nwexpress tool on the
-      PATH of the installed nWave (check it with nwexpress --help), and every size
-      keeps an independent review.
+      an independent review and, for the sizes the project examines (M and L by default),
+      an examination, without opening an nwdes lane; it is not the spine and not nwdes.
+      It needs the nwexpress tool on the PATH of the installed nWave (check it with
+      nwexpress --help), and every size keeps an independent review.
     argument_hint: '[interactive] [request or request-file]'
     agents: []
     wave: CROSS_WAVE
     outputs: []
-    listed: false
-    unlisted_terms:
-    - nwexpress
-    - express mode
-    - express route
 quality_gates:
   knowledge_preservation:
     software-crafter: 925_lines_methodology

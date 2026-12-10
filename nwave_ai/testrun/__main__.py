@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import sys
 
-from nwave_ai.testrun.cli import main
+from nwave_ai.testrun.start import run
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(run(sys.argv[1:]))

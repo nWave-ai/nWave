@@ -23,11 +23,13 @@ packages = ["nwave_ai"]
 "scripts/docs_site/static/logo.svg" = "scripts/docs_site/static/logo.svg"
 "scripts/install_nwave_target_hooks.py" = "scripts/install_nwave_target_hooks.py"
 "scripts/validate_step_file.py" = "scripts/validate_step_file.py"
+"src/nwcore" = "nwcore"
+"src/nwwork" = "nwwork"
+"src/nwboard" = "nwboard"
 "src/nwdes" = "nwdes"
+"src/nwmeasure" = "nwmeasure"
 "src/codefact" = "codefact"
-"scripts/dev/nwexpress/src" = "scripts/dev/nwexpress/src"
-"scripts/dev/nwexpress/templates" = "scripts/dev/nwexpress/templates"
-"scripts/dev/nwexpress/schemas" = "scripts/dev/nwexpress/schemas"
+"src/nwexpress" = "nwexpress"
 "src/nwave_capture" = "nwave_capture"
 
 [tool.hatch.build.hooks.custom]
@@ -35,7 +37,7 @@ path = "scripts/release/offline_wheelhouse_hook.py"
 
 [project]
 name = "nwave-ai"
-version = "4.10.0"
+version = "4.11.1"
 description = "Modern CLI installer for nwave with rich terminal UI"
 readme = "README.md"
 license = {text = "MIT"}
@@ -75,7 +77,7 @@ dependencies = [
     "pydantic>=2.14.3",
     "pydantic-settings>=2.16.3",
     "httpx>=0.27.0",
-    "platformdirs>=4.14.5",
+    "platformdirs>=4.14.7",
     "pyyaml>=6.0",
     "packaging>=26.3",
     "typing_extensions>=4.16.0",
@@ -131,7 +133,7 @@ dev = [
     "aiohttp>=3.14.5",
     "multidict>=7.2.1",
     "certifi>=2026.10.23",
-    "filelock>=4.2.10",
+    "filelock>=4.2.12",
     # Task runner (replaces Pipfile [scripts]; run via `uv run poe <task>`)
     "poethepoet>=0.49.0",
     # Utilities
@@ -167,9 +169,11 @@ Repository = "https://github.com/nWave-ai/nWave"
 Issues = "https://github.com/nWave-ai/nWave/issues"
 
 [project.scripts]
-nwexpress = "scripts.shared.nwexpress_entry:main"
 nwave-ai = "nwave_ai.cli:main"
 nwdes = "nwdes.shell.cli:main"
+nwexpress = "nwexpress.infrastructure.cli:main"
+nwboard = "nwboard.shell.cli:main"
+nwwork = "nwwork.shell.cli:main"
 code-fact = "codefact.shell.cli:main"
 
 [tool.pytest.ini_options]
@@ -196,12 +200,27 @@ strict_config = true
 # and the signal-based timeout is unreliable in xdist worker processes.
 timeout = 600
 timeout_method = "thread"
-# pytest removes each test's tmp_path when the test ends, passing or failing.
-tmp_path_retention_policy = "none"
+# Temporary folders of pytest (tmp_path and each session's numbered root under TMPDIR).
+# Policy "failed": a passing test's tmp_path is removed when the test ends, and a session
+# that passes removes its numbered root at exit; a failing test's tmp_path is kept for
+# diagnosis. Every session holds a lock inside its numbered root while it runs. A sibling
+# session never removes a live root while the live session's lock is younger than three
+# days, pytest's stale-lock bound; a lock older than that counts as dead and its root may
+# be removed. Count 1 or more is required: a count of 0 gives no lock. Numbered roots
+# beyond the newest 3 are removed once no lock holds them.
+tmp_path_retention_policy = "failed"
+tmp_path_retention_count = 3
 addopts = [
     "-ra",
     "-q",
     "--import-mode=importlib",
+    # Tolerates a pytest-current link that a sibling session removed during the end-of-session sweep
+    # of the shared temporary root (card t-0638); the sweep and its retention stay pytest's.
+    "-p",
+    "tests.support.pytest_temporary_root",
+    # A test marked real_disk gets its temporary folder on the disk; every other test gets pytest's folder on the session root.
+    "-p",
+    "tests.support.real_disk_temporary",
     # pytest-pspec rewrites nodeids to shared docstrings even without --pspec,
     # collapsing parametrized cases in xdist's loadfile/loadgroup schedulers.
     # Block stale installs even after removal from the dev dependencies.
@@ -235,9 +254,11 @@ markers = [
     "negative_at: Negative acceptance test -- asserts the WRONG outcome is NOT produced (GS-8). Detected by the negative-AT verifier (explicit alternative to the _not_/_never_/_rejects_/_refuses_/_fails_ name convention).",
     "polyglot_smoke: Polyglot pilot smoke tests (per-pilot toolchain required: Node/npm for TS, dotnet for C#, cargo for Rust). Skipped automatically when toolchain absent.",
     "probe_test: Tests that exercise substrate probe wiring (opt-out from _silence_probe autouse)",
+    "real_disk: Declared exception: a test that needs a real disk, not a RAM folder, because its subject refuses a RAM-backed target (a lane, a worktree). The reason is the marker's argument, e.g. @pytest.mark.real_disk('lane open refuses RAM').",
     "retired: Scenario witnessed a mechanism that was deliberately retired (not merely unbuilt) -- see the .feature file's comment block for the removal rationale. Distinct from `skip`/`pending` (unfinished RED scaffold).",
     "slice_01: Slice-01 traceability marker applied as a Python marker (pytest.mark.slice_01).",
     "slow: Expensive tests; skipped unless --run-slow is passed (enforced in tests/conftest.py)",
+    "toolchain: Delivery tests that build real projects with cargo, node or cmake; they need those toolchains installed.",
     "unit: Unit tests (fast, isolated)",
     "walking_skeleton: Walking-skeleton acceptance tests applied as a Python marker (pytest.mark.walking_skeleton); distinct from the gherkin @walking_skeleton tag consumed by pytest_bdd_apply_tag.",
     "wiring_e2e: Walking-skeleton integration tests that wire spine CLIs together via real subprocess against a realistic tmp project (proves end-to-end composition, not isolated fixtures).",
@@ -268,7 +289,10 @@ markers = [
 filterwarnings = [
     "ignore::pytest.PytestUnknownMarkWarning",
 ]
+# tests/nwexpress carries its own pytest.ini (*Should classes, its paths and plugins): the ordinary run leaves it out,
+# and its touched files run in their own process under that ini.
 norecursedirs = [
+    "nwexpress",
     ".hypothesis",
     ".venv",
     ".venv-mutation",
@@ -286,7 +310,7 @@ asyncio_mode = "auto"
 
 [tool.coverage.run]
 # Default CI covers the active shipped runtime and every shipped package.
-source = ["src/nwdes", "src/nwave_capture", "src/codefact", "nwave_ai", "scripts/install", "scripts/shared"]
+source = ["src/nwcore", "src/nwwork", "src/nwdes", "src/nwexpress", "src/nwmeasure", "src/nwboard", "src/nwave_capture", "src/codefact", "nwave_ai", "scripts/install", "scripts/shared"]
 branch = true
 omit = [
     "*/tests/*",
@@ -338,11 +362,9 @@ disallow_untyped_defs = false
 target-version = "py311"
 line-length = 88
 src = ["src", "tests"]
-# The development tool under scripts/dev is third-party-style
-# experimental code copied as is; it predates this contract and is not
-# rewritten to satisfy it (format has no per-file-ignores mechanism, so a
-# whole-tree exclude is the only switch that covers both check and format).
-extend-exclude = ["scripts/dev/nwexpress"]
+# The nwexpress package and its suite predate this contract and are copied as they were; they stay out of the repository
+# lint and format until their owner brings them to it (t-1023 recorded 234 lint findings on them, not fixed in that move).
+extend-exclude = ["src/nwexpress", "tests/nwexpress"]
 [tool.ruff.lint]
 select = [
     "E",      # pycodestyle errors
@@ -454,7 +476,7 @@ line-ending = "auto"
 [tool.commitizen]
 # WARNING: the tool.commitizen.version is tracking the LAST STABLE version and is updated by the pipeline!
 # DON'T TOUCH IT!
-version = "4.10.0"
+version = "4.11.1"
 version_scheme = "pep440"
 version_files = [
     "nWave/VERSION",
@@ -509,10 +531,7 @@ build            = "python scripts/build_dist.py"
 docgen           = "python scripts/docgen.py"
 install-hooks    = "python ${POE_ROOT}/scripts/hooks/in_place_hooks.py install"  # one-time per clone: writes the in-place stubs for every default_install_hook_types type into the repository's hooks dir; idempotent; stashes nothing
 verify-hooks     = "python scripts/validation/verify_hooks.py"  # fails loudly unless every default_install_hook_types hook is an in-place stub, installed, and not bypassed by core.hooksPath
-# Root board (dev only): `board` refreshes the Backlog.md view of the todo and serves
-# the web board.
-board            = "python scripts/dev/nwboard.py kanban"
 # Development tool (dev only): run it with `uv run poe <task>`.
 [tool.poe.tasks.nwexpress]
 cmd = "python -m nwexpress"
-env = { PYTHONPATH = "scripts/dev/nwexpress/src" }
+env = { PYTHONPATH = "src" }

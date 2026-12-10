@@ -93,7 +93,7 @@ Their accepted outcomes replace neither host-observed GREEN nor EXAMINE.
 ## Review evidence
 
 The final reviewer owns selection and sufficiency of the touched-file selected tests.
-It reuses a complete applicable native result (host, CI or the normal commit hook)
+It reuses a complete applicable native result (host or CI)
 whose source, test, argv and runtime inputs are unchanged, citing its original operator
 and run; it executes only missing or affected checks, once. Reuse never waives a check.
 Each run it actually executes is recorded with `nwdes review observation add` before it closes the review.
@@ -105,9 +105,18 @@ itself; revise or remove by `--id R<n>` or `--at N`.
 
 ```sh
 nwdes review observation add --feature search --subject candidate --text-file run.txt
-nwdes review finding add --feature search --subject candidate --location L --obligation T --observation T --remediation T --owner implementation
-nwdes review close --feature search --subject candidate --outcome rejected --diagnostic T
+nwdes review answer set --feature search --subject candidate --question ID --answer ANSWER --locator LOCATOR
+# Only when you found a defect outside the printed questions: a note (never blocks)
+nwdes review note add --feature search --subject candidate --what T --why T --how T --locator L
+# Only when you found a danger-floor defect (loss, silent-wrong or security); it cites an observation of this review
+nwdes review finding add --feature search --subject candidate --floor loss --observation R1 --what T --why T --how T --locator L --owner implementation
+# Always, after every printed question is answered; accepted when no binding answer is no and no danger-floor finding blocks
+nwdes review close --feature search --subject candidate --diagnostic T
+# Rejected close: a binding no or a danger-floor finding; it needs --basis, one or more distinct comma-separated reasons from regression, acceptance-sentence, new-loss, verification-invalid
+nwdes review close --feature search --subject candidate --diagnostic T --basis regression
 ```
+
+Answer every question the reviewer prompt printed for the subject: replace `ID`, `ANSWER` (yes, no or not-judged) and `LOCATOR` (PATH:LINE) in each `answer set` line, once per printed question. A binding `no` rejects through the derived close, with its expected and observed text; a binding `not-judged` keeps the review incomplete. Only a defect outside the printed questions is a note, which never blocks; only a danger-floor finding blocks on its own. `close` takes no `--outcome`: nwdes derives accepted or rejected from the answers and the danger-floor findings.
 
 Keep the generated subject and slice scope. Close requires at least one
 observation stamped clean at the current commit; `ReviewUnobserved` or

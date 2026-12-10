@@ -33,13 +33,17 @@ At recording, nwdes stamps the observation with git HEAD and cleanliness. Neithe
 ## Findings and close
 
 ```sh
-nwdes review finding add --feature search --subject candidate --location src/cart.py:12 --obligation 'The declared rule' --observation 'What the reviewer observed' --owner implementation --remediation 'The required correction'
-nwdes review close --feature search --subject candidate --outcome rejected --diagnostic 'Findings recorded'
+nwdes review answer set --feature search --subject candidate --question PRD-CRAFT-3 --answer no --locator src/cart.py:12 --expected 'The declared rule holds' --observed 'What the reviewer observed'
+nwdes review note add --feature search --subject candidate --what 'Naming drift' --why 'Readability only' --how 'Rename the helper' --locator src/cart.py:20
+nwdes review finding add --feature search --subject candidate --floor silent-wrong --observation R1 --what 'Totals drop an item' --why 'A wrong result with no signal' --how 'Restore the item count' --locator src/cart.py:12 --owner implementation
+nwdes review close --feature search --subject candidate --diagnostic 'Findings recorded' --basis regression
 ```
 
-Finding fields are `location`, `obligation`, `observation`, `owner`, and `remediation`. Owners are `oracle`, `design`, `implementation`, or `product`. Existing finding set/remove and open/abort verbs retain their normal semantics.
+A `no` answer is the finding for a printed question: it names the question, its locator, and the expected and observed behaviour. Owners are `oracle`, `design`, `implementation`, or `product`. The verdict is derived from the answers: a `no` or an open danger-floor finding decides it, and nothing is chosen. A binding `not-judged` with its reason (the evidence the route requires is absent) blocks nothing and keeps nothing open: the verdict lists the row as unverified, which is never a yes.
 
-`obligation` names the approved obligation or applicable rule the finding is measured against. A point that cites none is a note in the reviewer's summary, not a finding; do not record it as an obligation. nwdes does not check this.
+A defect outside the printed questions is a note (`note add`) and never blocks. Only a danger-floor defect blocks: data loss or corruption, a wrong result without a signal, or a security defect. Its finding cites an observation this review recorded (`--observation R<n>`) and names its floor (`--floor loss`, `silent-wrong` or `security`) and its owner.
+
+An obligation states its domain and how it is checked (a finite list, a generator, or a structural law with its scope); the reviewer asks the author of an open quantifier that names neither. nwdes does not check these rules.
 
 A published review carries its commit, observations and their stamps, findings, outcome and diagnostic. Close refuses `ReviewUnobserved` if no observation exists. It refuses `StaleObservation` for every observation whose commit differs from HEAD, whose recording stamp was dirty, whose close is on a dirty candidate, or, in an oracle review, whose oracle content differs from the close's. The feature directory is not dirty evidence. The oracle and its supports are judged by content, so they need not be committed. The diagnostic names all affected R IDs together. Rerun selection and tests at the reviewed commit and record them before closing again. Nothing is published on refusal.
 

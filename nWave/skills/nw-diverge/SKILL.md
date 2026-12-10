@@ -9,19 +9,19 @@ argument-hint: '[feature-id] --work-type=[new-product|brownfield|pivot]'
 
 ## Authority
 
-DIVERGE updates the durable `docs/product/jobs.yaml` (the validated job,
+DIVERGE updates the durable product `jobs.yaml`, handed over with `nwdes document write --kind product --name jobs.yaml --body-file PATH` (the validated job,
 opportunity scores, changelog). It never writes a per-delivery decision
-ledger. `recommendation.md` and its supporting artifacts are the ephemeral
+ledger. `diverge-recommendation.md` and its supporting artifacts are the ephemeral
 workspace read while this delivery is open, not a second authority.
 
 ## Dispatch
 
-Before dispatching `nw-diverger`, the host writes
-`docs/feature/{feature-id}/diverge/request.md`: the requester's own words,
+Before dispatching `nw-diverger`, the host hands over
+`diverge-request.md` with `nwdes document write --kind feature --feature {feature-id} --name diverge-request.md --body-file PATH`: the requester's own words,
 verbatim, in quoted blocks. The line above each block marks its source:
 `source: requester-verbatim` (copied from the requester's own turn text or a
 requester-authored file, quoted or cited by path) or `source: host-summary`
-(anything the host paraphrased; `docs/product/vision.md`, DISCOVER evidence and other
+(anything the host paraphrased; the product `vision.md`, read with `nwdes document read --kind product --name vision.md`, DISCOVER evidence and other
 agent-written artifacts are `host-summary` unless the requester wrote them). The source
 label is host-attested: the
 reviewer verifies quotes against the blocks it marks, not the label itself.
@@ -32,7 +32,7 @@ neither creates nor edits it. If it is missing, the diverger returns
 ## Required Pass
 
 1. **Job (JTBD)** -- extract and elevate the job from the request or
-   `docs/product/vision.md`/DISCOVER evidence, at strategic or physical
+   the product `vision.md` (`nwdes document read --kind product --name vision.md`)/DISCOVER evidence, at strategic or physical
    level, not tactical. Produce functional/emotional/social statements and
    minimum 3 ODI outcome statements.
 2. **Competitive research** -- invoke `nw-researcher` for evidence-grounded
@@ -50,7 +50,7 @@ neither creates nor edits it. If it is missing, the diverger returns
 
 ## Handoff
 
-Update `docs/product/jobs.yaml` once with the validated job and a changelog
+Update the product `jobs.yaml` once with `nwdes document write --kind product --name jobs.yaml --body-file PATH`, with the validated job and a changelog
 entry referencing this feature-id. Return the recommendation and decision
 statement; do not author a `wave-decisions.md` or any other per-wave ledger.
 
@@ -61,14 +61,14 @@ job: <JOB-id, statement>
 options: <count generated, count survived>
 recommended: <direction phrased by mechanism in the requester's vocabulary> -- <one-line rationale>
 dissent: <second-place direction phrased by mechanism> -- <why it might win under different assumptions>
-ssot: <docs/product/jobs.yaml updated>
+ssot: <product jobs.yaml updated>
 ```
 
 The recommended and dissent lines copy the wording of the reviewed
-`## For the requester` section of recommendation.md verbatim; handles and their
-name_origin stay in the scoring table inside taste-evaluation.md. New terms carry the
+`## For the requester` section of diverge-recommendation.md verbatim; handles and their
+name_origin stay in the scoring table inside diverge-taste-evaluation.md. New terms carry the
 `[new]` marker per `nw-requester-words`. Relay that section to the requester as written,
-from recommendation.md, not from this block.
+from diverge-recommendation.md, not from this block.
 
 ## Human-readable authority
 

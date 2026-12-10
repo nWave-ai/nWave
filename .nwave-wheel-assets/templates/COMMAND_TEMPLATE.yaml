@@ -113,7 +113,7 @@ agent-activation:
 #
 # RESEARCH SOURCES:
 #
-# - docs/research/claude-code-subagent-activation-best-practices.md (2025-10-07)
+# - claude-code-subagent-activation-best-practices.md, a research document (2025-10-07)
 # - data/research/command-template-analysis-2026-01-20.md (Latest analysis)
 #
 # ============================================================================

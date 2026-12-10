@@ -1,0 +1,193 @@
+# nwexpress schema refactor-v1: a delivery that moves code without changing its behaviour. The tests that exist must pass before and after the change.
+# It has five steps, the same at every size: equivalence, arrival, craft, selfreview and handoff. No oracle, design, algebra, model, probe or examine step is due.
+# review: the reviewer judges this delivery by the refactor list of seven closed rows, REF-1 to REF-7 (the refactor subject of src/nwcore/review/questions.toml),
+#   at every size: packet prints them, review answer set refuses any other id, review close derives the verdict from them.
+# - equivalence: records the base commit, the existing tests that touch the change and the golden corpus chosen as the oracle, with their JUnit result on the base;
+#   the base result must be green, and the deviation table names every change of a public interface or port and the tests it migrates, or states none.
+#   It needs no failing test first and no new behaviour test.
+# - arrival: names the document that already describes the arrival, a path the base commit holds, so no design is due; without a document it records the short design.
+# - craft: records the same tests green after the change, and the scorecard; the migrated tests are the ones the deviation table names.
+# - selfreview: the seventeen answers in M and L; the independent review is the verdict the reviewer records, not a field of this step.
+# - handoff: the summary; each guarantee-style sentence is checked against the change; the count of unbacked ones is stated in one status line.
+# Each field that declares verify is checked by the named verification in nwexpress's refactor_verification module; a field without verify is checked as in the default express schema.
+
+api = 1
+[reads]
+keys = ["review.max_rounds"]
+
+[[role]]
+id = "executor"
+
+[[role]]
+id = "reviewer"
+name_min_chars = 3 # review.py MIN_NAME_CHARS
+
+[[cycle]]
+id = "independent-review"
+kind = "review"
+role = "reviewer"
+limit_key = "review.max_rounds"
+verdicts_per_identity = "latest-wins"
+closes_findings_on = "green"
+
+[[step]]
+id = "equivalence"
+sizes = ["S", "M", "L"]
+pauses = ["M", "L"]
+title = "Record the equivalence on the base"
+repeat = true
+replay = true
+help = "Name the base commit, the existing tests that touch the changed code and the golden corpus chosen as the oracle, and run them on the base commit: their JUnit report must show each chosen test passed. Then record the deviation table: one row per change of a public interface or port, 'D1 | what changes | migrated=TEST', or the single item none. No failing test is needed first and no new behaviour test is written. Architecture tests are fitness functions: keep and run the existing general laws the change can violate. A guard is needed when a costly boundary is not yet covered by the general laws (new, or existing and uncovered); the guard is a row in an existing general law, never a law file, and craft records that file. If the general laws already cover the boundary, or no costly boundary is involved, no row is added. The base is the commit that init recorded. When the trunk moved and removed a chosen test, record a row 'D2 | test removed on the trunk commit <sha> | migrated=TEST' that names the trunk commit. Deriving this row automatically is planned in card t-0849 and is not built yet."
+skills = ["nw-refactor"]
+
+[[step.field]]
+name = "base_commit"
+kind = "text"
+verify = "base-commit"
+help = "The base commit the equivalence is judged on: the commit the workspace recorded at init, named by at least its first seven characters. Any other commit is refused."
+
+[[step.field]]
+name = "chosen_tests"
+kind = "list"
+help = "Each existing test that touches the changed code, as its JUnit id 'CLASSNAME::NAME', for example 'tests.test_orders::test_keeps_total'."
+
+[[step.field]]
+name = "chosen_test_files"
+kind = "list"
+required = false
+verify = "chosen-test-files"
+help = "Optional. For each chosen test the trunk may remove, the file that holds it at the base commit, as 'TEST_ID = PATH', for example 'tests.test_orders::test_keeps_total = tests/test_orders.py'. The path must exist at the base commit, its module name must be the test's CLASSNAME, and the file must mention the test's name. Optionally add '=> REPLACEMENT_ID' (for example '=> tests.test_orders::test_keeps_total_renamed'), a test the lane's head holds in place of the removed one: it clears the test only when it passes in the candidate's green run and on the trunk tip. Without an entry a chosen test is never taken out for a trunk change, so it is refused as before."
+
+[[step.field]]
+name = "golden_corpus"
+kind = "list"
+required = false
+help = "Each golden or characterization corpus chosen as the oracle, as 'PATH: what it pins'."
+
+[[step.field]]
+name = "base_results"
+kind = "paths"
+max_items = 1
+verify = "base-green"
+help = "The JUnit XML report of the chosen tests run on the base commit. Every chosen test must be in it and must have passed; a missing report, an unreadable one or a test that did not pass refuses the record."
+
+[[step.field]]
+name = "deviations"
+kind = "list"
+verify = "deviation-table"
+help = "The deviation table: each row 'D1 | what changes | migrated=TEST[,TEST]' for one change of a public interface or port, or the single item none. Any other item refuses the record."
+
+[[step]]
+id = "arrival"
+sizes = ["S", "M", "L"]
+pauses = ["M", "L"]
+title = "Name the document that describes the arrival"
+needs = ["equivalence"]
+repeat = true
+replay = true
+help = "Name an existing document that describes the arrival, a path the base commit holds, for example an ADR row. When it does, no design is due. When no document exists, record the short design of this slice. When the document row describes code the base no longer has, record the difference in the design line, narrow the slice to the code that exists on the base, and name each module of the row that has nothing to move. Decide these points yourself and record them; do not wait for an answer."
+skills = ["nw-code-design-oo"]
+
+[[step.field]]
+name = "document"
+kind = "paths"
+max_items = 1
+required = false
+verify = "base-tree"
+help = "A path that exists in the base commit: the document that already describes the arrival. A path that is only in the working tree is refused."
+
+[[step.field]]
+name = "design"
+kind = "list"
+required = false
+verify = "design-without-document"
+help = "Required only when no document is given: the short design of the slice, one line each, what the change owns and where. With a document that describes code the base no longer has, record the difference here too."
+
+[[step]]
+id = "craft"
+sizes = ["S", "M", "L"]
+title = "Craft the change and record the same tests green"
+needs = ["arrival"]
+repeat = true
+replay = true
+help = "Move the code and keep the chosen tests green; the deviation table of the equivalence step names the migrated tests. Architecture tests are fitness functions: keep and run the existing general laws the change can violate. A guard is needed when a costly boundary is not yet covered by the general laws (new, or existing and uncovered); the guard is a row in an existing general law, never a law file, run it in the slice and record the file in architecture_tests. If the general laws already cover the boundary, or no costly boundary is involved, no row is added. They are not new behaviour tests. The tool reads the test counts and timings from the report the green command writes, so have the runner write per-test timings into it."
+skills = ["nw-code-craftsmanship", "nw-refactor"]
+
+[[step.field]]
+name = "green"
+kind = "command"
+expect = "pass"
+report = "results"
+help = "The test command that must pass after the change. It writes a JUnit XML report at the path of the results field; the counts and timings of the run are read from that report, and a report that names no test refuses the record."
+
+[[step.field]]
+name = "results"
+kind = "paths"
+max_items = 1
+verify = "chosen-green"
+help = "The path, relative to the root, of the JUnit XML report the green command writes. The tool removes any earlier report at this path before the run. Every chosen test of the equivalence step must be in it and must have passed; any other report refuses the record."
+
+[[step.field]]
+name = "architecture_tests"
+kind = "list"
+required = false
+verify = "architecture-tests"
+help = "Each architecture test file the change uses, as a path relative to the root, for example 'tests/test_architecture.py'. A file guards general-law rows the change reaches: dependencies point inward, no effect or tool word sits inside the core, an external system is reached only through an adapter, and there are no cycles. Each named file must exist inside the project root, and the green report must name it: a testcase whose classname is the file's module path (dots for slashes, without '.py'), or a class inside that module (module.Class)."
+
+[[step.field]]
+name = "scorecard"
+kind = "command"
+compare_baseline = true
+help = "The scorecard command: lint, types and the other mechanical checks. It runs on this clone and on the pre-feature tree; the record gives the verdict against the pre-feature tree (new findings only) and the exit code it observed."
+
+[[step.field]]
+name = "typesafe"
+kind = "typesafe"
+required = false
+help = "The Jev outcome of this craft run: requested: REFERENCE, unavailable: REASON, refused: REASON, or no open choice. Optional: Jev never blocks the step."
+
+[[step]]
+id = "selfreview"
+sizes = ["S", "M", "L"]
+title = "Self-review"
+needs = ["craft"]
+repeat = true
+replay = true
+help = "Check the change against the written design and decisions, then answer each review dimension with pass, fixed or n/a, and the evidence in the answers field. Fix it now rather than record fail or debt. The dimensions: D1 architecture matches the written design and decisions; D2 one source of truth, no duplication; D3 layer boundaries and dependency direction; D4 wrong states unrepresentable, no primitive obsession; D5 object calisthenics, small cohesive classes; D6 design patterns used well; D7 domain-driven design; D8 infrastructure out of domain and application; D9 tests only through the public interface, decoupled from implementation; D10 test naming; D11 test DSL and helpers; D12 property and generative tests; D13 test speed and fixture cost; D14 test duplication; D15 readability and failure messages (what, why, how); D16 formal-model decision where behaviour has state, protocol or concurrency; D17 documents are honest and match the code. In plain words: the executor records its answers, then runs the review cycle itself: it prints the review packet with the candidate frozen, starts the independent reviewer and talks to it directly, and leaves the lane unchanged while a review is open. The verdict is recorded by the independent reviewer with the packet's review answer set commands and derived by review close, and the executor never answers it."
+
+[[step.field]]
+name = "answers"
+kind = "list"
+required = false
+required_sizes = ["M", "L"]
+ids = "D1,D2,D3,D4,D5,D6,D7,D8,D9,D10,D11,D12,D13,D14,D15,D16,D17"
+locator_ids = "D4,D5,D9,D12,D15"
+help = "Required in sizes M and L (not in S): each answer as 'D1: pass - evidence', 'D1: fixed:evidence' or 'D1: n/a:reason'. For D4, D5, D9, D12 and D15 pass or fixed must cite a locator PATH:LINE of an added line of the change, and n/a is not accepted there."
+
+[[step]]
+id = "handoff"
+sizes = ["S", "M", "L"]
+title = "Hand off"
+needs = ["selfreview"]
+repeat = true
+replay = true
+prereview = true
+help = "The executor runs the review cycle before this step: it prints the review packet with the candidate frozen, and the independent reviewer talks to it directly. The verdict is recorded by the independent reviewer with review answer set and derived by review close, and the executor never answers it. Write the summary for the next reader and say what was not verified. The documents are generated by the bare document into the declared feature folder, and by document --out from the journal; the side effects and the commits of the change come from git. Recording this step runs, once each, the quick checks the candidate declares in .nwave/prereview.json: a check that does not exit 0 refuses the record; with no declaration the receipt says no checks declared."
+
+[[step.field]]
+name = "summary"
+kind = "text"
+checked_claims = true
+help = "What was delivered, how it was checked, and what the reader must know. Do not repeat counts or commits: the tool reads them from the run and from git."
+
+[[step.field]]
+name = "not_verified"
+kind = "list"
+help = "Everything that was not verified; write 'none' only if nothing was left out."
+
+[[step.field]]
+name = "trunk_moved"
+kind = "list"
+required = false
+verify = "trunk-moved-verified"
+help = "Checked, not given: the craft record took chosen tests out because the trunk moved them, and each still has no replacement verified on the candidate and on the trunk tip. Handoff refuses until none is left unverified."

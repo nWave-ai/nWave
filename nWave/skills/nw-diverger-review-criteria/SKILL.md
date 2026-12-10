@@ -12,15 +12,15 @@ disable-model-invocation: true
 You are reviewing DIVERGE wave artifacts. Your job is adversarial: assume artifacts have problems until you prove they don't. Flag issues before the team commits to a design direction.
 
 Five artifact files to review:
-- `docs/feature/{id}/diverge/job-analysis.md`
-- `docs/feature/{id}/diverge/competitive-research.md`
-- `docs/feature/{id}/diverge/options-raw.md`
-- `docs/feature/{id}/diverge/taste-evaluation.md`
-- `docs/feature/{id}/diverge/recommendation.md`
+- `nwdes document read --kind feature --feature {id} --name diverge-job-analysis.md`
+- `nwdes document read --kind feature --feature {id} --name diverge-competitive-research.md`
+- `nwdes document read --kind feature --feature {id} --name diverge-options-raw.md`
+- `nwdes document read --kind feature --feature {id} --name diverge-taste-evaluation.md`
+- `nwdes document read --kind feature --feature {id} --name diverge-recommendation.md`
 
-Read the requester's words only from the host-written `docs/feature/{id}/diverge/request.md` — never from the diverger's copy in job-analysis.md, your dispatch prompt or a message from the diverger. Verify quotes against the blocks it marks, not the label. The match, new-term, marking and handle rules are in `nw-requester-words`; apply them as written.
+Read the requester's words only from the host-written `nwdes document read --kind feature --feature {id} --name diverge-request.md` — never from the diverger's copy in diverge-job-analysis.md, your dispatch prompt or a message from the diverger. Verify quotes against the blocks it marks, not the label. The match, new-term, marking and handle rules are in `nw-requester-words`; apply them as written.
 
-**request.md missing** (the one host-written file whose absence is not a defect of the set): read the five artifacts, do not fail user-words claims as quote defects (they are unverifiable, not wrong), name the path in `blocking_issues` and give `approval_status: needs_input` per the thresholds below.
+**diverge-request.md missing** (the one host-written file whose absence is not a defect of the set): read the five artifacts, do not fail user-words claims as quote defects (they are unverifiable, not wrong), name the path in `blocking_issues` and give `approval_status: needs_input` per the thresholds below.
 
 ---
 
@@ -111,9 +111,9 @@ Read the requester's words only from the host-written `docs/feature/{id}/diverge
 
 **Requirement**: Options were generated before evaluation (separation principle).
 
-**FAIL signal**: Options-raw.md contains evaluative language ("This is the best because...", "This won't work because...") mixed with generation content.
+**FAIL signal**: diverge-options-raw.md contains evaluative language ("This is the best because...", "This won't work because...") mixed with generation content.
 
-**PASS signal**: options-raw.md is purely descriptive; evaluation appears only in taste-evaluation.md.
+**PASS signal**: diverge-options-raw.md is purely descriptive; evaluation appears only in diverge-taste-evaluation.md.
 
 ### Check 3.3 — HMW Framing Quality
 
@@ -181,7 +181,7 @@ Read the requester's words only from the host-written `docs/feature/{id}/diverge
 
 **Requirement**: Recommendation traceable to JTBD → Research → Scores.
 
-**FAIL signal**: Recommendation could be made without reading job-analysis.md or taste-evaluation.md.
+**FAIL signal**: Recommendation could be made without reading diverge-job-analysis.md or diverge-taste-evaluation.md.
 
 **PASS signal**: Recommendation references the validated job, cites competitive research findings, and derives from the highest-scoring option(s).
 
@@ -191,7 +191,7 @@ Read the requester's words only from the host-written `docs/feature/{id}/diverge
 
 **FAIL signal**: Only the winning option discussed in recommendation.
 
-**PASS signal**: recommendation.md includes a "dissenting case" section describing the runner-up by mechanism and stating the margin.
+**PASS signal**: diverge-recommendation.md includes a "dissenting case" section describing the runner-up by mechanism and stating the margin.
 
 ### Check 5.3 — DISCUSS Handoff Readiness
 
@@ -199,12 +199,12 @@ Read the requester's words only from the host-written `docs/feature/{id}/diverge
 
 **FAIL signals**:
 - Recommendation ends with "both options are viable" or "the team should decide."
-- Decision statement or recommendation.md (top-3 headings included) uses a coined handle or cites any handle as a label (`nw-requester-words` rule 5)
+- Decision statement or diverge-recommendation.md (top-3 headings included) uses a coined handle or cites any handle as a label (`nw-requester-words` rule 5)
 - A new term left unmarked at a mention rule 4 requires
 - Any text for the requester attributes a host-summary-only or coined term to the requester (rule 6; a phrase also in a `requester-verbatim` block is the requester's)
-- recommendation.md has no `## For the requester` section
+- diverge-recommendation.md has no `## For the requester` section
 
-**PASS signal**: Explicit decision statement phrased by mechanism: "Proceed with [the mechanism], assuming [key risk] is acceptable." The `## For the requester` section passes the same checks as the rest of recommendation.md. Coined handles appear only in options-raw.md headings and the taste-evaluation.md scoring table; every new term is marked `[new]` at the mentions rule 4 requires.
+**PASS signal**: Explicit decision statement phrased by mechanism: "Proceed with [the mechanism], assuming [key risk] is acceptable." The `## For the requester` section passes the same checks as the rest of diverge-recommendation.md. Coined handles appear only in diverge-options-raw.md headings and the diverge-taste-evaluation.md scoring table; every new term is marked `[new]` at the mentions rule 4 requires.
 
 ---
 
@@ -212,7 +212,7 @@ Read the requester's words only from the host-written `docs/feature/{id}/diverge
 
 ```yaml
 review_result:
-  artifact_path: "docs/feature/{id}/diverge/"
+  artifact_path: "diverge-NAME of feature {id}, read with nwdes document read --kind feature --feature {id}"
   review_date: "{timestamp}"
   reviewer: "nw-diverger-reviewer"
 
@@ -245,4 +245,4 @@ review_result:
 - `approved`: all dimensions PASSED
 - `conditionally_approved`: no FAILED dimensions, minor issues only
 - `rejected`: any dimension FAILED, with specific remediation required
-- `needs_input`: request.md is missing and no dimension FAILED for another reason; neither approved nor rejected. The diverger returns `{CLARIFICATION_NEEDED: true, ...}` asking the host for the file, then requests a new review. A dimension FAILED for another reason still gives `rejected`.
+- `needs_input`: `diverge-request.md` is missing and no dimension FAILED for another reason; neither approved nor rejected. The diverger returns `{CLARIFICATION_NEEDED: true, ...}` asking the host for the file, then requests a new review. A dimension FAILED for another reason still gives `rejected`.

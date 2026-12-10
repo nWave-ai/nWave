@@ -294,7 +294,6 @@ Extended (4-column, for cross-referenced skills):
 | Missing skill path | No `~/.claude/skills/nw/{name}/` documented | Add Skills path line |
 | Soft skill language | "Should load", "consider loading" | Use "MUST load", "read it NOW" |
 | Specifying defaults | Instructions Claude already follows | Remove; specify only divergent behaviors |
-| Aggressive language | CRITICAL, MANDATORY, ABSOLUTE | Direct statements without emphasis markers |
 | Negatively phrased rules | "Don't do X" | "Do Y instead" (affirmative phrasing) |
 | Embedded safety framework | Prose paragraphs about security | Use frontmatter tools restriction |
 | Inconsistent terminology | Same concept with different names | One term per concept throughout |

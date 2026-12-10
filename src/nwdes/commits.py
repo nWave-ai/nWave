@@ -2,18 +2,37 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
-from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
 from types import MappingProxyType
+from typing import TYPE_CHECKING
 
-from nwdes import documents, drafts, prompts
+from nwcore.domain.documents.commit_types import RELEASE_TYPES, CommitType
+from nwcore.domain.receipt.decode_receipt import decode_receipt
+from nwcore.domain.receipt.generated_digests import generated_digests
+from nwcore.domain.receipt.matches_disk import matches_disk
+from nwcore.domain.receipt.receipt import Receipt
+from nwcore.domain.receipt.receipt_malformed import ReceiptMalformed
+from nwcore.domain.schema.unavailable_input import UnavailableInput
+from nwcore.paths.local_path import local_path
+from nwcore.record.empty import EMPTY
+from nwcore.record.freeze import freeze
+from nwcore.record.record import Record
+from nwcore.result.checks import checked
+from nwcore.result.defect import Defect
+from nwcore.result.outcome import Built, Refused
+from nwcore.result.refusal import Refusal
+from nwdes import drafts, prompt_recipes, prompts
 from nwdes import handoff as model
-from nwdes.commit_types import RELEASE_TYPES, CommitType, PathKind, picked_type
-from nwdes.contracts import Built, Defect, Refusal, Refused, checked, local_path
+from nwdes.commit_types import PathKind, picked_type
 from nwdes.destinations import Destinations, DocumentKind
+
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from nwcore.domain.documents.output_set import OutputSet
+    from nwcore.domain.receipt.receipt_layout import ReceiptLayout
 
 
 class Role(str, Enum):
@@ -26,8 +45,15 @@ class Role(str, Enum):
     CandidateReviewer = "nw-software-crafter-reviewer"
     OracleReviewer = "nw-acceptance-designer-reviewer"
     ArchitectReviewer = "nw-solution-architect-reviewer"
+    ProductOwnerReviewer = "nw-product-owner-reviewer"
 
 
+if frozenset(role.value for role in Role) != prompt_recipes.PROMPT_ROLES:
+    raise RuntimeError(
+        "WHAT: the Role enum and the recipe roles the flow pack registers differ. "
+        "WHY: a recipe row may name only a role the pack registers, and a role the enum names must be a recipe role. "
+        "HOW: make PROMPT_ROLES in src/nwdes/projection/layout.py and the Role enum name the same ten roles."
+    )
 CORRECTION = "ReleaseTypeCorrected"
 
 
@@ -45,7 +71,7 @@ _CRAFTERS = frozenset((Role.SoftwareCrafter, Role.FunctionalCrafter))
 
 
 def _selected_slices(handoff, slice_id):
-    slices = (handoff.design or model.EMPTY).get("slices", model.EMPTY)
+    slices = (handoff.design or EMPTY).get("slices", EMPTY)
     return tuple(
         (identity, value)
         for identity, value in slices.items()
@@ -66,15 +92,12 @@ def _designed_paths(selected):
 def _review_records(role, selected, directory):
     scopes = (
         drafts.review_scope(subject, identity)
-        for recipe in prompts.RECIPES
+        for recipe in prompt_recipes.recipes()
         if role.value in recipe.roles
         for subject in (recipe.review_subject, recipe.slice_review_subject)
         if subject is not None
         for identity in (
-            (None,)
-            if subject
-            in (drafts.ReviewSubject.CANDIDATE.value, drafts.ReviewSubject.DESIGN.value)
-            else selected
+            (None,) if subject in drafts.FEATURE_SUBJECT_NAMES else selected
         )
     )
     return frozenset(
@@ -147,7 +170,12 @@ def owned_paths(
                     ),
                 )
             )
-        case Role.CandidateReviewer | Role.OracleReviewer | Role.ArchitectReviewer:
+        case (
+            Role.CandidateReviewer
+            | Role.OracleReviewer
+            | Role.ArchitectReviewer
+            | Role.ProductOwnerReviewer
+        ):
             return _review_records(
                 role, tuple(identity for identity, _ in selected), directory
             )
@@ -325,15 +353,6 @@ def select_paths(permission, changed, explicit):
     )
 
 
-def message(
-    kind: CommitType, description: str, scope: str | None, body: str | None
-) -> str:
-    subject = (
-        kind.value + (f"({scope})" if scope is not None else "") + ": " + description
-    )
-    return subject + ("\n\n" + body if body is not None else "")
-
-
 @dataclass(frozen=True)
 class TypeChoice:
     """The type a commit lands with, and the release type the caller named that nwdes corrected."""
@@ -380,102 +399,33 @@ def correction_notice(asked: CommitType, used: CommitType, command: str) -> str:
 
 
 @dataclass(frozen=True)
-class CloseReceipt:
-    role: Role
-    scope: model.Record
-    head: str
-    paths: model.Record
-
-    def __post_init__(self):
-        if not isinstance(self.role, Role):
-            raise TypeError("A close receipt requires its declared Role.")
-
-
-@dataclass(frozen=True)
 class ReceiptUnavailable:
     role: Role
     defect: Defect
 
-
-def digest(data: bytes | None) -> str | None:
-    return hashlib.sha256(data).hexdigest() if data is not None else None
-
-
-def close_receipt(role: Role, scope, head, published: documents.OutputSet):
-    return CloseReceipt(
-        role,
-        model.freeze(scope),
-        head,
-        model.Record(
-            (output.path, digest(output.data)) for output in published.outputs
-        ),
-    )
+    @property
+    def subject(self) -> str:
+        return self.role.value
 
 
-def refreshed_receipt(receipt, published: documents.OutputSet):
-    """Re-point a receipt at the bytes its typed write generated, never at disk.
-
-    A receipt that does not already cover every published path is not refreshed,
-    so it keeps refusing the commit.
-    """
-    generated = {output.path: digest(output.data) for output in published.outputs}
-    if not set(generated) <= set(receipt.paths):
-        return None
-    return CloseReceipt(
-        receipt.role,
-        receipt.scope,
-        receipt.head,
-        model.Record(
-            (path, generated.get(path, sha)) for path, sha in receipt.paths.items()
-        ),
-    )
+def close_receipt(role: Role, scope, head, published: OutputSet) -> Receipt:
+    return Receipt(role.value, freeze(scope), head, generated_digests(published))
 
 
-def receipt_bytes(receipt: CloseReceipt) -> bytes:
-    return (
-        json.dumps(
-            {
-                "role": receipt.role.value,
-                "scope": model.to_data(receipt.scope),
-                "head": receipt.head,
-                "paths": model.to_data(receipt.paths),
-            },
-            ensure_ascii=False,
-            indent=2,
-        )
-        + "\n"
-    ).encode("utf-8")
-
-
-def read_receipt(raw: bytes, path: str):
-    try:
-        value = json.loads(raw)
-        role = Role(value["role"])
-        scope, head, paths = value["scope"], value["head"], value["paths"]
-        if (
-            not isinstance(scope, Mapping)
-            or not isinstance(head, str)
-            or not isinstance(paths, Mapping)
-            or any(
-                not isinstance(name, str)
-                or not local_path(name)
-                or not isinstance(sha, str)
-                for name, sha in paths.items()
-            )
-        ):
-            raise ValueError("A close receipt needs scope, HEAD and path digests.")
-    except (UnicodeError, ValueError, TypeError, KeyError) as error:
+def read_receipt(layout: ReceiptLayout, raw: bytes, path: str):
+    parsed = decode_receipt(layout, raw)
+    if isinstance(parsed, ReceiptMalformed):
         return checked(
             None,
             (
                 Defect(
                     "InputUnreadable: " + path,
-                    "The close receipt cannot be read: " + str(error),
+                    "The close receipt cannot be read: " + parsed.reason,
                     "Restore the role's published close receipt before nwdes commit.",
                 ),
             ),
         )
-    return Built(CloseReceipt(role, model.freeze(scope), head, model.freeze(paths)))
+    return Built(parsed)
 
 
 def recording_role(kind, subject=None, actor=None):
@@ -511,7 +461,7 @@ def recording_role(kind, subject=None, actor=None):
         Role(
             next(
                 role
-                for recipe in prompts.RECIPES
+                for recipe in prompt_recipes.recipes()
                 if prompts.recording_kind(recipe) == kind
                 and (
                     kind != "review"
@@ -529,7 +479,9 @@ def _scope_flags(scope):
 
 
 def _close_command(role, scope, slice_id):
-    recipe = next(recipe for recipe in prompts.RECIPES if role.value in recipe.roles)
+    recipe = next(
+        recipe for recipe in prompt_recipes.recipes() if role.value in recipe.roles
+    )
     kind = prompts.recording_kind(recipe)
     subject = (
         recipe.slice_review_subject
@@ -551,15 +503,15 @@ def authority_kind(kind):
     return any(
         prompts.recording_kind(recipe) == kind
         and any(Role(role) in _AUTHORITY_DOCUMENTS for role in recipe.roles)
-        for recipe in prompts.RECIPES
+        for recipe in prompt_recipes.recipes()
     )
 
 
 def is_own_matching_receipt(receipt, role, scope, current) -> bool:
     """This role's close for this recorded scope, still matching the disk."""
     return (
-        isinstance(receipt, CloseReceipt)
-        and receipt.role == role
+        isinstance(receipt, Receipt)
+        and receipt.subject == role.value
         and receipt.scope == scope
         and matches_disk(receipt, current)
     )
@@ -577,8 +529,8 @@ class CommitObservation:
     head: str
     staged: tuple[str, ...]
     changed: frozenset[str]
-    receipts: tuple[CloseReceipt | ReceiptUnavailable, ...]
-    current: model.Record
+    receipts: tuple[Receipt | ReceiptUnavailable, ...]
+    current: Record
     directories: frozenset[str]
     approved: frozenset[str]
 
@@ -605,11 +557,11 @@ def _receipt_problems(request, scope, receipt, observed):
         (
             Defect(
                 "StaleBase: " + role.value,
-                f"The role closed at {receipt.head}; lane HEAD is {observed.head}.",
+                f"The role closed at {receipt.anchor}; lane HEAD is {observed.head}.",
                 "Reconcile the intervening commit and close this role's draft again before nwdes commit.",
             ),
         )
-        if receipt.head != observed.head
+        if receipt.anchor != observed.head
         else ()
     )
     return stale
@@ -632,16 +584,16 @@ def prepare_commit(request: CommitRequest, document, destinations, observed):
         if isinstance(selected, _SelectionRefused)
         else selected.value
     )
-    scope = model.freeze(model.to_data(document.scope))
+    scope = freeze(model.to_data(document.scope))
     receipt = next(
         (
             receipt
             for receipt in observed.receipts
-            if receipt.role == role
+            if receipt.subject == role.value
             and (
                 isinstance(receipt, ReceiptUnavailable)
                 or (
-                    model.Record(
+                    Record(
                         (name, value)
                         for name, value in receipt.scope.items()
                         if name != "slice"
@@ -685,7 +637,7 @@ def prepare_commit(request: CommitRequest, document, destinations, observed):
         *(
             value.defect
             for value in observed.current.values()
-            if isinstance(value, model.UnavailableInput)
+            if isinstance(value, UnavailableInput)
         ),
         *_receipt_problems(request, scope, receipt, observed),
         *(
@@ -694,10 +646,10 @@ def prepare_commit(request: CommitRequest, document, destinations, observed):
             if not (
                 defect.what == f"NothingToCommit: {role.value}"
                 and not any(_may_commit(permission, path) for path in observed.changed)
-                and isinstance(receipt, CloseReceipt)
+                and isinstance(receipt, Receipt)
                 and all(
                     observed.current.get(path) == value
-                    for path, value in receipt.paths.items()
+                    for path, value in receipt.entries.items()
                 )
             )
         ),
@@ -710,12 +662,3 @@ def prepare_commit(request: CommitRequest, document, destinations, observed):
         else (),
         problems,
     )
-
-
-def receipt_is_pending(receipt, current, at_head):
-    return any(current.get(path) != at_head.get(path) for path in receipt.paths)
-
-
-def matches_disk(receipt, current):
-    """Whether every path this receipt published still holds those exact bytes."""
-    return all(current.get(path) == digest for path, digest in receipt.paths.items())

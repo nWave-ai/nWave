@@ -6,8 +6,10 @@ description: Produce an executable public oracle from durable authority.
 # nw-distill
 
 Compile the value observation and executable oracle from durable product and
-architecture authority. Provide only consumed facts to the resident owner; do
-not create a workflow handoff or execute delivery.
+architecture authority. Provide only the facts the resident owner consumes. Do not
+write a wave-to-wave handover document or execute delivery. The handoff you read
+is the canonical nwdes record of the feature, supplied to you as your input; it is
+not a document you write.
 
 Author the oracle while the focused baseline is established; do not serialize
 ATD behind an unrelated or broad baseline batch. Reuse applicable observed results,
@@ -20,8 +22,9 @@ delegation to make one concrete public-port case executable before expanding the
 affected design or solution. Preserve the RED observation for that oracle;
 DELIVER consumes the resulting oracle to implement the change. If the oracle
 consumer cannot express the case, return its specific missing semantic question
-and counterexample to the design owner. Do not invent a handoff, choose a
-successor, or create a separate cycle for an internal technical fragment.
+and counterexample to the design owner. Do not write a wave-to-wave handover
+document, choose a successor, or create a separate cycle for an internal technical
+fragment.
 
 The source-blind examiner fixes public expectations once per feature before
 the first acceptance designer. Keep oracle and expectations authorship independent.
@@ -34,6 +37,23 @@ its owner, and the absence of an automatic test never removes it. Distinguish au
 tests, host observations and semantic assessments within the existing acceptance rows.
 Do not rewrite coverage merely because future production is not GREEN. Retain every
 promised final observation and report missing evidence honestly.
+
+State the domain of each obligation and how it is checked: a finite list, a
+generator, or a structural law with its scope. Write "the seven ports, for each of
+the nine commands", not "any adapter"; a general property is fine when it names both.
+An obligation with an open quantifier and no stated domain has no last case, so its
+review cannot converge (`nw-review`, Convergence). Before you record it, walk the
+promised path once on the original source. The new behaviour is expected to be
+missing there: that is the RED below. Look for a different thing: a rule of the
+unchanged parts that forbids the promised result (for example, a file that exists
+only after the step that must read it). Such a promise cannot become GREEN by the
+planned change; return it to design as a question before you write its test.
+
+Event-model trace: when DESIGN declared an event model (`## Domain Model` in the
+design record), each command, event and read model yields at least one Given/When/Then
+scenario named after its source; with no event model, nothing changes. A missing event or
+wrong aggregate boundary found here goes to `nw-ddd-architect` as a Changed Model note
+(what, why, evidence); the architect updates the Domain Model.
 
 The host runs the declared verification commands on the original source and
 captures RED before implementation. For a bugfix, do not use HEAD after the
@@ -68,7 +88,7 @@ Native oracle selection follows `nw-test-design-mandates`, not the builder's
 implementation. Keep semantic expectation, executable oracle and source-blind
 public observations distinct. Preserve applicable architectural/contract check
 obligations from the generated DESIGN grammar (`nw-design`) across primary-oracle
-realignment; each declared architectural test is covered by a check over its whole governed scope that was seen failing on a violating example (`nw-test-design-mandates`); deliberately migrate their locators/verification, never drop them
+realignment; each declared architectural check (rule or test) is covered by a check over its whole governed scope that was seen failing on a violating example (`nw-test-design-mandates`); deliberately migrate their locators/verification, never drop them
 by override. Prefactoring preservation remains a separate before/after
 intermediate observation, not final feature GREEN relabeled.
 

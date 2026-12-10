@@ -26,7 +26,6 @@ Fix: Extract shared content to preamble skill. Move domain knowledge to agents. 
 | Procedural overload | Step-by-step for capable agents wastes tokens, "lost in the middle" | Declare goal + constraints, let agent apply methodology |
 | Duplicated briefings | Same orchestrator constraints in every command (30-80 lines each) | Extract to shared preamble, reference once |
 | Embedded domain knowledge | Refactoring hierarchies, review criteria, TDD cycles in commands | Move to agent definitions or skills |
-| Aggressive language | "CRITICAL/MANDATORY/MUST" causes overtriggering in Opus 4.6 | Direct statements without emphasis markers |
 | Example overload | 50+ lines of JSON examples | 2-3 canonical examples suffice |
 | Inline validation logic | Prompt template validation in command text | Platform/hook responsibility |
 | Dead code | Deprecated formats, aspirational metrics, old signatures | Remove; version control preserves history |

@@ -44,19 +44,19 @@ The host orchestrates; a candidate-options report is not a second handoff.
 
 Before beginning DIVERGE work, read SSOT and prior wave artifacts:
 
-1. **SSOT** (if `docs/product/` exists):
-   - `docs/product/jobs.yaml` -- validated jobs and opportunity scores
-   - `docs/product/vision.md` -- product vision and strategic context, including any DISCOVER assumptions already promoted here
-2. **Project context**: `docs/project-brief.md` | `docs/stakeholders.yaml` (if available)
+1. **SSOT** (if the product documents exist):
+   - the product `jobs.yaml` (`nwdes document read --kind product --name jobs.yaml`) -- validated jobs and opportunity scores
+   - the product `vision.md` (`nwdes document read --kind product --name vision.md`) -- product vision and strategic context, including any DISCOVER assumptions already promoted here
+2. **Project context**: `nwdes document read --kind project-brief --name project-brief.md` | `nwdes document read --kind stakeholders --name stakeholders.yaml` (if available)
 3. **DISCOVER evidence** (if a DISCOVER pass ran for this problem): re-read the returned problem-validation evidence, or ask the user for it if not still in context -- customer evidence grounding the problem. Validated assumptions already live in the SSOT above.
 
-If `docs/product/` does not exist, this is the first wave using the SSOT model. DIVERGE will create it (bootstrap `docs/product/jobs.yaml` with the validated job).
+If the product documents do not exist, this is the first wave using the SSOT model. DIVERGE will create them (hand over `jobs.yaml` with the validated job with `nwdes document write --kind product --name jobs.yaml --body-file PATH`).
 
 **READING ENFORCEMENT**: You MUST read every file listed in Prior Wave Consultation above using the Read tool before proceeding. After reading, output a confirmation checklist. Do NOT skip files that exist -- skipping causes options disconnected from evidence.
 
 ## Agent Invocation
 
-**Request words** (host, before invoking): write `docs/feature/{feature-id}/diverge/request.md` as the Dispatch section of `nw-diverge` specifies (read it for the block labels and source rule). Flux and Prism only read it; if it is missing, Flux returns NEEDS_INPUT asking for it.
+**Request words** (host, before invoking): hand over `diverge-request.md` with `nwdes document write --kind feature --feature {feature-id} --name diverge-request.md --body-file PATH` as the Dispatch section of `nw-diverge` specifies (read it for the block labels and source rule). Flux and Prism only read it; if it is missing, Flux returns NEEDS_INPUT asking for it.
 
 @nw-diverger
 
@@ -83,7 +83,7 @@ Flux loads `brainstorming` skill. Frames HMW question, applies SCAMPER lenses, s
 Flux loads `taste-evaluation` skill. Applies DVF filter, scores surviving options on 4 taste criteria with locked weights, produces weighted ranking and recommendation with dissenting case. Gate G4 validates completeness and traceability.
 
 **Peer Review:**
-After Phase 4 gates pass, Flux invokes `nw-diverger-reviewer` (Prism) to validate all 5 dimensions, reading `request.md` itself. Max 2 revision iterations before handoff. Relay the reviewed `## For the requester` section of recommendation.md to the requester as written, `[new]` markers included.
+After Phase 4 gates pass, Flux invokes `nw-diverger-reviewer` (Prism) to validate all 5 dimensions, reading `diverge-request.md` itself. Max 2 revision iterations before handoff. Relay the reviewed `## For the requester` section of diverge-recommendation.md to the requester as written, `[new]` markers included.
 
 
 ## Success Criteria
@@ -95,7 +95,7 @@ After Phase 4 gates pass, Flux invokes `nw-diverger-reviewer` (Prism) to validat
 - [ ] All surviving options scored on all 4 taste criteria with locked weights
 - [ ] Recommendation traceable to scoring matrix (no "feels right" overrides)
 - [ ] Dissenting case documented for second-place option
-- [ ] recommendation.md carries the `## For the requester` section, reviewed before relay
+- [ ] diverge-recommendation.md carries the `## For the requester` section, reviewed before relay
 - [ ] Peer review approved by nw-diverger-reviewer
 - [ ] Handoff accepted by nw-product-owner (DISCUSS wave)
 
@@ -104,21 +104,21 @@ After Phase 4 gates pass, Flux invokes `nw-diverger-reviewer` (Prism) to validat
 **Handoff To**: nw-product-owner (DISCUSS wave)
 **Deliverables**: The candidate directions are ephemeral working material; only
 the recommended direction and its explicit decision statement are returned
-directly to DISCUSS, backed by the updated `docs/product/jobs.yaml`.
+directly to DISCUSS, backed by the updated product `jobs.yaml`.
 
 ## SSOT Update
 
 The durable product-level SSOT is the only normative handoff the next wave
 reads -- not a per-wave decision file. Update it directly:
 
-1. **Jobs SSOT**: Create or update `docs/product/jobs.yaml` with the validated job from Phase 1. Add changelog entry referencing this feature-id.
-2. If `docs/product/` does not exist, create the directory. This is the SSOT bootstrap.
+1. **Jobs SSOT**: hand over the product `jobs.yaml` with the validated job from Phase 1 with `nwdes document write --kind product --name jobs.yaml --body-file PATH`. Add changelog entry referencing this feature-id.
+2. If the product documents do not exist, this is the SSOT bootstrap.
 
 SSOT files use `schema_version` and `changelog` fields. The public schema walkthrough is `docs/guides/migrating-to-ssot-model/`.
 
 ## Expected Outputs
 
-### SSOT updates (in `docs/product/`)
+### SSOT updates (in the product documents)
 ```
   jobs.yaml                     (created or updated with validated job + changelog entry)
 ```
@@ -135,7 +135,7 @@ DISCOVER evidence present for a validated problem. Flux re-reads the returned pr
 ```
 /nw-diverger rate-limiting
 ```
-No DISCOVER artifacts. The host writes `request.md` from the conversation and project-brief.md (`requester-verbatim` only for text the requester wrote; anything else `host-summary`); Flux works from that. Extracts job via 5 Whys from "we need rate limiting" to strategic level. Creates `docs/product/jobs.yaml` (SSOT bootstrap). Proceeds through all 4 phases.
+No DISCOVER artifacts. The host writes `diverge-request.md` from the conversation and project-brief.md (`requester-verbatim` only for text the requester wrote; anything else `host-summary`); Flux works from that. Extracts job via 5 Whys from "we need rate limiting" to strategic level. Creates the product `jobs.yaml` (SSOT bootstrap). Proceeds through all 4 phases.
 
 ### Example 3: Skip validation (DIVERGE not needed)
 ```

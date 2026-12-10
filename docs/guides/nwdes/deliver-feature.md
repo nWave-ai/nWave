@@ -24,7 +24,7 @@ Lanes are optional for one slice in an isolated checkout. Parallel slices in one
 - Order: compose, then the final whole-candidate review is accepted, then source-blind EXAMINE, then integrate. Independent implementation and verification may run in parallel; the final review and EXAMINE never run speculatively.
 - The independent approval of each oracle before craft stays; the final whole-candidate review still covers the oracle.
 - Use one slice by default when one behaviour suffices; each slice delivers one observable behaviour a reviewer judges in one short pass.
-- The route's guidance is to keep a feature to at most 5 slices; the CLI refuses a sixth product slice of one feature (`PartInvalid: product.slices`), and its HOW returns the request as separate features of one epic, after the human decides.
+- The route's guidance is to keep a feature to at most 5 slices; nothing refuses a sixth. `nwdes product slice add` records it and prints advice (`WHAT: the feature holds N product slices; the advised limit is 5.`) to return the request as separate features of one epic, after the human decides. `nwdes slice set` that creates a slice records it without that advice.
 - The first slice is the one walking skeleton and every later slice extends it with explicit dependencies.
 - The Request keeps its whole value and shared design.
 - A technical layer or mocked interaction is not a slice.
@@ -38,7 +38,7 @@ Lanes are optional for one slice in an isolated checkout. Parallel slices in one
 - A refuted fix or an owner disagreement leaves the finding open and escalates to the host; never record it closed.
 - Before every review (oracle, embedded, final, or design only when a shared decision or ADR changes), the reviewer runs existing tests selected by the project's mechanical selector from actual tracked and untracked touched files at the named commit. nwdes never selects or runs tests.
 - Use oracle/support files since slice base for oracle review; slice files since slice base for embedded review; assembled candidate files since feature base for final review; design files named via root-context for design review only when a shared decision or ADR changes.
-- The final reviewer owns selection and sufficiency of the touched-file selected tests. It reuses a complete applicable native result (host, CI or the normal commit hook) whose source, test, argv and runtime inputs are unchanged, citing its original operator and run; it executes only missing or affected checks, once. Reuse never waives a check. It records argv/exit status/stdout/stderr of each run it actually executes with `nwdes review observation add`; nwdes stamps each observation with the reviewed commit. Explicitly record empty selection, incomplete selection or no selector found. The root supplies no observation to a reviewer.
+- The final reviewer owns selection and sufficiency of the touched-file selected tests. It reuses a complete applicable native result (host or CI) whose source, test, argv and runtime inputs are unchanged, citing its original operator and run; it executes only missing or affected checks, once. Reuse never waives a check. It records argv/exit status/stdout/stderr of each run it actually executes with `nwdes review observation add`; nwdes stamps each observation with the reviewed commit. Explicitly record empty selection, incomplete selection or no selector found. The root supplies no observation to a reviewer.
 - An observation is never carried into a reopened review: a reviewer that reuses an earlier run records a new observation that cites the run's original commit, argv, exit and output, and a changed candidate requires new observations.
 - Missing touched-file observations or failing selected tests are findings.
 - Never pick tests from memory or omit failing selected tests.
@@ -139,12 +139,14 @@ Run every nwdes command from the top level of the checkout. Roots default to cwd
 
    ```sh
    nwdes review observation add --feature search --subject slice --slice S1 --text-file "$OUT/reviewer-run.txt"
-   nwdes review close --feature search --subject slice --slice S1 --outcome accepted --diagnostic "Embedded findings confirmed"
+   # Once per question id the prompt printed for this slice: replace ID with it, yes with your answer (yes, no or not-judged) and L with the PATH:LINE it rests on. A no also takes --expected and --observed; a not-judged takes --reason. Answer every printed question before the close.
+   nwdes review answer set --feature search --subject slice --slice S1 --question ID --answer yes --locator L
+   nwdes review close --feature search --subject slice --slice S1 --diagnostic "Embedded findings confirmed"
    ```
 
 8. Run one fresh independent final whole-candidate review.
 
-   After all slices pass, the orchestrator commits them when it chooses and the root composes the lane. Retain printed EXPECTED and CANDIDATE identities. Capture the whole diff from the feature base in `$OUT/candidate.diff`, including approved oracle and support changes. The final reviewer owns selection and sufficiency of the touched-file selected tests on that clean committed candidate. It reuses a complete applicable native result (host, CI or the normal commit hook) whose source, test, argv and runtime inputs are unchanged, citing its original operator and run; it executes only missing or affected checks, once. Reuse never waives a check. The host's live observations cover declared commands; affected checks remain required, and a changed candidate needs new observations.
+   After all slices pass, the orchestrator commits them when it chooses and the root composes the lane. Retain printed EXPECTED and CANDIDATE identities. Capture the whole diff from the feature base in `$OUT/candidate.diff`, including approved oracle and support changes. The final reviewer owns selection and sufficiency of the touched-file selected tests on that clean committed candidate. It reuses a complete applicable native result (host or CI) whose source, test, argv and runtime inputs are unchanged, citing its original operator and run; it executes only missing or affected checks, once. Reuse never waives a check. The host's live observations cover declared commands; affected checks remain required, and a changed candidate needs new observations.
 
    ```sh
    nwdes lane compose --feature search
@@ -157,7 +159,9 @@ Run every nwdes command from the top level of the checkout. Roots default to cwd
 
    ```sh
    nwdes review observation add --feature search --subject candidate --text-file "$OUT/reviewer-run.txt"
-   nwdes review close --feature search --subject candidate --outcome accepted --diagnostic "Whole candidate reviewed"
+   # Once per question id the prompt printed for the candidate: replace ID with it, yes with your answer (yes, no or not-judged) and L with the PATH:LINE it rests on. A no also takes --expected and --observed; a not-judged takes --reason. Answer every printed question before the close.
+   nwdes review answer set --feature search --subject candidate --question ID --answer yes --locator L
+   nwdes review close --feature search --subject candidate --diagnostic "Whole candidate reviewed"
    ```
 
 9. Obtain examiner verdicts after the final review is accepted.

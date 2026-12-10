@@ -14,9 +14,9 @@ from nwave_ai.platform.config import NWaveConfig
 from nwave_ai.platform.documentation_density import resolve_density
 from nwave_ai.platform.locations import NWaveLocations
 from nwave_ai.platform.result import Failure
+from nwcore.paths import machine_config
 from nwdes import jev_access
 from nwdes.prompts import resolved_jev
-from nwdes.shell import machine_config
 from scripts.shared.version import VersionResolutionError
 
 

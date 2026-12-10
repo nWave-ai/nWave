@@ -2,7 +2,7 @@
 name: nw-plugin-validator
 description: Use to validate Claude Code plugin structure and schema during DISTILL/DELIVER verification when deliverable_type is `plugin`. Validates plugin manifest, directory layout, hook/command/agent registration, and Claude Code plugin schema compliance. No existing agent knows the plugin schema. Runs on Haiku for cost efficiency.
 model: haiku
-tools: Read, Glob, Grep, Write, SendMessage
+tools: Read, Glob, Grep, Write, Bash, SendMessage
 skills:
   - nw-typesafe-system-one
 maxTurns: 40
@@ -36,7 +36,7 @@ Verdict-first, tables over prose, evidence-dense, zero narrative. Depth comes fr
 
 ## Claude Code plugin contract
 
-Source: the official plugins reference, summarized in `docs/research/claude-code-plugin-submission-process.md` (Finding 9).
+Source: the official plugins reference, summarized in `claude-code-plugin-submission-process.md`, Finding 9, read with `nwdes document read --kind research --name claude-code-plugin-submission-process.md`.
 
 | Rule | Consequence |
 |------|-------------|

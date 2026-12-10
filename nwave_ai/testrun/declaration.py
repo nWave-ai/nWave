@@ -26,6 +26,8 @@ if TYPE_CHECKING:
 
 
 TRANSITIVE = "transitive"
+# The one declaration a project tracks, read by default before the configuration tiers.
+TRACKED = ".nwave/tests-declaration.json"
 
 
 @dataclass(frozen=True)
@@ -87,6 +89,8 @@ class SelectionRules:
     assets: tuple[tuple[str, tuple[str, ...]], ...]
     no_tests: tuple[str, ...]
     widest: tuple[str, ...]
+    always: tuple[str, ...]
+    command: str | None
     local_ceiling: int | None
     uses: Mapping[str, Depth]
     ignore: tuple[str, ...]
@@ -115,7 +119,14 @@ class Malformed:
     hints: tuple[str, ...] = ()
 
 
-_ROOT_KEYS = ("queue", "commands", "candidate", "tool_resolution", "selection")
+_ROOT_KEYS = (
+    "queue",
+    "commands",
+    "candidate",
+    "tool_resolution",
+    "selection",
+    "temporary",
+)
 _QUEUE_KEYS = (
     "classes",
     "aging_seconds",
@@ -134,10 +145,25 @@ _SELECTION_KEYS = (
     "assets",
     "no_tests",
     "widest",
+    "always",
+    "command",
     "local_ceiling",
     "uses",
     "ignore",
 )
+
+
+def _undeclared_command(
+    rules: SelectionRules, commands: Mapping[str, DeclaredCommand]
+) -> tuple[str, ...]:
+    """The defect of a selection whose run command the declaration does not define."""
+    if rules.command is None or rules.command in commands:
+        return ()
+    declared = ", ".join(commands) or "none"
+    return (
+        f"selection.command names '{rules.command}', which the commands of this "
+        f"declaration do not declare (declared: {declared})",
+    )
 
 
 def parse_declaration(document: object | None) -> Declaration | Malformed:
@@ -154,6 +180,11 @@ def parse_declaration(document: object | None) -> Declaration | Malformed:
     candidate, candidate_defects = _candidate(document.get("candidate"))
     resolution, resolution_defects = _resolution(document.get("tool_resolution"))
     selection, selection_defects = _selection(document.get("selection"))
+    if selection is not None:
+        selection_defects = (
+            *selection_defects,
+            *_undeclared_command(selection, commands),
+        )
     defects = (
         *defects,
         *queue_defects,
@@ -446,6 +477,13 @@ def _selection(block: object) -> tuple[SelectionRules | None, tuple[str, ...]]:
                 )
             else:
                 depths[name] = depth
+    command = block.get("command")
+    if command is not None and (not isinstance(command, str) or not command):
+        defects.append(
+            "selection.command must be the name of a declared command, "
+            f"got {_shown(command)}"
+        )
+        command = None
     rules = SelectionRules(
         test_roots=strings("test_roots", required=True),
         test_files=strings("test_files", required=True),
@@ -453,6 +491,8 @@ def _selection(block: object) -> tuple[SelectionRules | None, tuple[str, ...]]:
         assets=tuple(sorted(asset_rules, key=lambda rule: -len(rule[0]))),
         no_tests=strings("no_tests", required=False),
         widest=strings("widest", required=False),
+        always=strings("always", required=False),
+        command=command,
         local_ceiling=ceiling,
         uses=MappingProxyType(depths),
         ignore=strings("ignore", required=False),

@@ -7,6 +7,10 @@ Independently reviews the whole candidate with captured native evidence.
 **Max turns:** 40
 **Tools:** Read, Bash, Write, SendMessage
 
+## Commands
+
+- [`/nw-express`](../commands/index.md)
+
 ## Preloaded skills
 
 - [nw-certainty-by-construction](../skills/nw-certainty-by-construction.md) — Load when a state must be unrepresentable, evidence must carry instead of a boolean, or a representation change must preserve meaning - redirect plus the byte-preservation and structural-owner rules.

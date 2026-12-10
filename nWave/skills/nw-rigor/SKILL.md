@@ -83,6 +83,7 @@ changes no models or host file. Adapt only the values. The options:
 - `--yes`: the user's answers are the confirmation.
 - `--review-rounds`: `1` to `5`, or `current`.
 - `--examine-level`: `quick`, `standard`, `extended`, or `current`.
+- `--examine-sizes`: a list of `S`, `M`, `L`, each at most once, for example `M,L`; the sizes that get an examination. `--review-slice-sizes` takes the same list for the sizes whose review runs per slice (default `L`). Restoring the sizes of before this change needs `--examine-sizes L --review-slice-sizes M,L`.
 - `--models`: `keep`; or use `--model-set` once per target, as
   `--model-set reviewers=PROVIDER/MODEL`.
 - `--documents`: `yes`, `no` or `keep`; `--document-language LANG` only with `yes`.

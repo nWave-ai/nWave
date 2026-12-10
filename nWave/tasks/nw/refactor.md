@@ -67,7 +67,7 @@ Worked examples: `~/.claude/skills/nw-refactor/SKILL.md` ## Examples (verbatim c
 ```
 src/*                              (refactored production code)
 tests/*                            (refactored test code)
-docs/refactoring/
+refactoring/  (kind refactoring, handed over with nwdes document write --kind refactoring --name NAME --body-file PATH)
   refactoring-log.md
   quality-metrics.md
 ```

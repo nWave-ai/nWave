@@ -105,10 +105,12 @@ class Unusable:
 
     ``outside``: changed paths that do not stay inside the project tree.
     ``not_tests``: paths given to add that are not tests of the project.
+    ``missing_always``: folders the declaration always selects that hold no test.
     """
 
     outside: tuple[str, ...]
     not_tests: tuple[str, ...]
+    missing_always: tuple[str, ...]
 
     def refusal(self) -> Refusal:
         defects = (
@@ -117,14 +119,36 @@ class Unusable:
                 for path in self.outside
             ),
             *(f"'{path}' is not a test of this project" for path in self.not_tests),
+            *(
+                f"selection.always names '{folder}', which holds no test of this project"
+                for folder in self.missing_always
+            ),
         )
+        why: list[str] = []
+        how: list[str] = []
+        if self.outside or self.not_tests:
+            why.append(
+                "the selector decides only on files of the tree and adds only tests "
+                "the project has"
+            )
+            how.append(
+                "give changed paths relative to the project root and inside the tree; "
+                "with --add give only test files that the declared test_roots and "
+                "test_files match"
+            )
+        if self.missing_always:
+            why.append(
+                "every test under a declared always folder is selected, so a folder "
+                "that holds no test would be skipped without a word"
+            )
+            how.append(
+                "add a test under each folder that selection.always names, or correct "
+                "selection.always in the declaration"
+            )
         return Refusal(
             what="; ".join(defects),
-            why="the selector decides only on files of the tree and adds only tests the "
-            "project has",
-            how="give changed paths relative to the project root and inside the tree; "
-            "with --add give only test files that the declared test_roots and "
-            "test_files match",
+            why="; ".join(why),
+            how="; ".join(how),
         )
 
 
@@ -269,8 +293,12 @@ def select_tests(
     tests = project_tests(project.files, rules)
     outside = tuple(sorted(path for path, normal in spelled.items() if normal is None))
     not_tests = tuple(sorted(path for path, test in extra.items() if test not in tests))
-    if outside or not_tests:
-        return Unusable(outside, not_tests)
+    always_tests = _tests_under(tests, rules.always)
+    missing_always = tuple(
+        sorted(folder for folder in rules.always if not _tests_under(tests, [folder]))
+    )
+    if outside or not_tests or missing_always:
+        return Unusable(outside, not_tests, missing_always)
     paths = sorted(set(spelled.values()))
     needing = frozenset(path for path in paths if _needs_relation(path, rules))
     hops = None if any(_in_test_tree(path, rules) for path in needing) else depth.hops
@@ -286,7 +314,7 @@ def select_tests(
     ]
     undecided = tuple(item for item in decisions if isinstance(item, Undecided))
     uncovered = tuple(item for item in decisions if isinstance(item, Uncovered))
-    joined = tuple(sorted(set(extra.values())))
+    joined = tuple(sorted(set(extra.values()) | always_tests))
     reached = tuple(
         sorted(
             {test for item in decisions if isinstance(item, frozenset) for test in item}

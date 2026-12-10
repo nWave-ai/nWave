@@ -2,23 +2,54 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import posixpath
+import shlex
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from enum import Enum
 from functools import reduce
 from types import MappingProxyType
 
+from nwcore.domain.schema.expand import expanded
+from nwcore.domain.schema.id_order import id_order
+from nwcore.domain.schema.spec import Spec
+from nwcore.domain.schema.spec_builders import array, enum
+from nwcore.domain.schema.unavailable_input import UnavailableInput
+from nwcore.record.declared_paths import declared_paths
+from nwcore.record.edit import Add, Remove, Replace, Set
+from nwcore.record.empty import EMPTY
+from nwcore.record.evidence_dirty import evidence_dirty
+from nwcore.record.freeze import freeze
+from nwcore.record.record import Record
+from nwcore.record.replace_at import replace_at
+from nwcore.result.checks import checked, refuse
+from nwcore.result.defect import Defect
+from nwcore.result.outcome import Built, Refused
+from nwcore.review.answer_commands import answer_command_words, answer_options
+from nwcore.review.answer_mechanical import AnswerMechanical
+from nwcore.review.answer_stage import AnswerStage
+from nwcore.review.answers_of import answers_of
+from nwcore.review.check_answer import check_answer
+from nwcore.review.danger_floor import DangerFloor
+from nwcore.review.derive_verdict import derive_verdict
+from nwcore.review.derived_verdict import DerivedIncomplete
+from nwcore.review.measured_finding import MeasuredFinding
+from nwcore.review.question_answer import QuestionAnswer
+from nwcore.review.review_answer import ReviewAnswer
+from nwcore.review.review_basis import ReviewBasis
+from nwcore.review.review_evidence import ReviewEvidence
+from nwcore.review.review_metrics import ReviewMetrics
+from nwcore.review.review_rounds import ReviewRounds
 from nwdes import handoff as h
-from nwdes.contracts import Built, Defect, Refused, checked, refuse
+from nwdes.requirements_review_scope import RequirementsScope
+from nwdes.schema_engine import check, invalid
 
 
 KINDS = (*h.ROLE_SCHEMAS, "craft", "review")
 ROOT_NAMES = ("repo-root", "project-root", "global-config", "feature", "epic", "slice")
-BOOL = h.Spec("boolean")
-INTEGER = h.Spec("integer")
+BOOL = Spec("boolean")
+INTEGER = Spec("integer")
 
 
 class ReviewSubject(Enum):
@@ -26,21 +57,45 @@ class ReviewSubject(Enum):
     SLICE = "slice"
     CANDIDATE = "candidate"
     DESIGN = "design"
+    REQUIREMENTS = "requirements"
 
 
-REVIEW_SUBJECT = h.enum(*(subject.value for subject in ReviewSubject))
+FEATURE_SUBJECTS = (
+    ReviewSubject.CANDIDATE,
+    ReviewSubject.DESIGN,
+    ReviewSubject.REQUIREMENTS,
+)
+FEATURE_SUBJECT_NAMES = tuple(subject.value for subject in FEATURE_SUBJECTS)
+
+REVIEW_SUBJECT = enum(*(subject.value for subject in ReviewSubject))
 CRAFT_FILE = h.record(
-    ("path", "change"), path=h.LINE, change=h.enum("Created", "Modified", "Deleted")
+    ("path", "change"), path=h.LINE, change=enum("Created", "Modified", "Deleted")
 )
 CRAFT_COMMAND = h.record(("command", "exit"), command=h.COMMAND, exit=INTEGER)
-CRAFT_ACTOR = h.enum("nw-software-crafter", "nw-functional-software-crafter")
+CRAFT_ACTOR = enum("nw-software-crafter", "nw-functional-software-crafter")
+REVIEW_OWNER = enum("oracle", "design", "implementation", "product")
+REVIEW_OBSERVATION_REFERENCE = Spec("draft_reference", ("R",))
 REVIEW_FINDING = h.record(
-    ("location", "obligation", "observation", "remediation", "owner"),
-    location=h.LINE,
-    obligation=h.TEXT,
-    observation=h.TEXT,
+    ("what", "why", "how", "locator", "floor", "observation", "owner"),
+    what=h.TEXT,
+    why=h.TEXT,
+    how=h.TEXT,
+    locator=h.LINE,
+    floor=enum(*(floor.value for floor in DangerFloor)),
+    observation=REVIEW_OBSERVATION_REFERENCE,
+    owner=REVIEW_OWNER,
+)
+REVIEW_ANSWER = h.record(
+    ("answer",),
+    answer=enum(*(answer.value for answer in QuestionAnswer)),
+    locator=h.LINE,
+    expected=h.TEXT,
+    observed=h.TEXT,
+    red=h.COMMAND,
+    reason=h.TEXT,
     remediation=h.TEXT,
-    owner=h.enum("oracle", "design", "implementation", "product"),
+    stage=enum(*(stage.value for stage in AnswerStage)),
+    mechanical=enum(*(mechanical.value for mechanical in AnswerMechanical)),
 )
 REVIEW_OBSERVATION = h.record(("id", "text"), id=h.LINE, text=h.TEXT)
 FINDING_ROLES = MappingProxyType(
@@ -59,94 +114,9 @@ FINDING_ROLES = MappingProxyType(
 )
 
 
-@dataclass(frozen=True)
-class ReviewEvidence:
-    commit: str
-    dirty: tuple[str, ...]
-    content: str | None = None
-    approval: Mapping | None = None
-
-
-def evidence_dirty(status_entries, destinations):
-    """True when a changed path outside git-ignored paths and the feature directory exists.
-
-    nwdes writes the feature directory's documents, drafts and run records itself, so they
-    never change the reviewed candidate.
-    """
-    prefix = destinations.rstrip("/") + "/"
-    return any(
-        code != "!!" and not path.startswith(prefix) for code, path in status_entries
-    )
-
-
-def content_digest(files):
-    """Digest of approved oracle bytes: (path, bytes or None) pairs, each path sorted."""
-    lines = (
-        json.dumps(
-            [path, "missing" if data is None else hashlib.sha256(data).hexdigest()]
-        )
-        for path, data in sorted(files, key=lambda pair: pair[0])
-    )
-    return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
-
-
-def prefix_record(files):
-    """The approved length and digest of each declared file's bytes, or None when any is absent.
-
-    An oracle approval records this beside its whole-file digest, so that a later change which only
-    appends to the declared files can be accepted: the approved bytes must remain a prefix of the
-    current ones, which is digest(current[:length]) == recorded digest.
-    """
-    if any(data is None for _, data in files):
-        return None
-    return {
-        path: {"length": len(data), "digest": hashlib.sha256(data).hexdigest()}
-        for path, data in files
-    }
-
-
-def prefix_holds(prefix, files):
-    """True when the record carries prefixes and every declared file's approved prefix still holds
-    in the current bytes, over the same set of declared files. A record without prefixes never
-    holds: it keeps the whole-file rule."""
-    if not isinstance(prefix, Mapping):
-        return False
-    current = dict(files)
-    if set(current) != set(prefix):
-        return False
-    for path, info in prefix.items():
-        data = current[path]
-        length = info.get("length") if isinstance(info, Mapping) else None
-        if data is None or not isinstance(length, int) or not 0 <= length <= len(data):
-            return False
-        if hashlib.sha256(data[:length]).hexdigest() != info.get("digest"):
-            return False
-    return True
-
-
 def candidate_scope(scope):
     """True for a candidate review, which names the whole feature rather than one slice."""
     return isinstance(scope, _CandidateScope)
-
-
-def declared_paths(own):
-    """The oracle, supports and target paths one slice declares in its design record."""
-    if not isinstance(own, Mapping):
-        return ()
-    supports = own.get("supports") or ()
-    targets = own.get("targets") or ()
-    return (
-        *(
-            path
-            for path in (own.get("oracle"), *supports, own.get("mutants"))
-            if isinstance(path, str)
-        ),
-        *(
-            row["path"]
-            for row in targets
-            if isinstance(row, Mapping) and isinstance(row.get("path"), str)
-        ),
-    )
 
 
 def scope_declarations(design, scope):
@@ -242,7 +212,9 @@ def scope_paths(design, scope, facts=()):
     return checked(tuple(sorted(judged)), problems)
 
 
-def review_evidence(commit, status_entries, destinations, scope=(), files=None):
+def review_evidence(  # noqa: PLR0913, PLR0917 - the digest is the composition's injected port (drafts imports no adapter); the six values are the declared review inputs
+    commit, status_entries, destinations, scope=(), files=None, digest=None
+):
     """Clean-scope evidence: the changed paths the review names, and nothing else.
 
     A changed path outside the scope is not part of what the review judged, so it never refuses
@@ -259,7 +231,7 @@ def review_evidence(commit, status_entries, destinations, scope=(), files=None):
             and path not in owned
             and evidence_dirty(((code, path),), destinations)
         ),
-        None if files is None else content_digest(files),
+        None if files is None else digest(files),
     )
 
 
@@ -276,7 +248,7 @@ def stamp_review(edit, evidence):
     if isinstance(edit, (Add, Replace)) and edit.path == ("observations",):
         return replace(
             edit,
-            value=h.freeze(
+            value=freeze(
                 {
                     **edit.value,
                     "commit": evidence.commit,
@@ -291,7 +263,7 @@ def stamp_review(edit, evidence):
 def stamp_waiver(edit, waived_at: str):
     """The date of a waiver is the UTC second nwdes records at the add, passed in by the shell; the owner never types it."""
     if isinstance(edit, Set) and edit.path[:1] == ("waivers",):
-        return replace(edit, value=h.freeze({**edit.value, "waived_at": waived_at}))
+        return replace(edit, value=freeze({**edit.value, "waived_at": waived_at}))
     return edit
 
 
@@ -331,7 +303,27 @@ def _stale_how(evidence, how):
     )
 
 
-def review_record(draft, evidence, outcome, diagnostic):
+@dataclass(frozen=True)
+class BasisInput:
+    """The basis a review close names, and whether the declared review.basis key requires one."""
+
+    text: str | None = None
+    required: bool = False
+    opt_out: str | None = None
+
+
+@dataclass(frozen=True)
+class ReviewedCommit:
+    """A reviewed commit as a stored review record names it: the commit the review judged and the outcome it gave."""
+
+    candidate: str
+    outcome: str
+
+
+NO_BASIS = BasisInput()
+
+
+def review_record(draft, evidence, outcome, diagnostic, basis=NO_BASIS):
     observations = draft.get("observations", ())
     how = (
         "Record current evidence on clean reviewed HEAD with nwdes review observation add. "
@@ -364,25 +356,228 @@ def review_record(draft, evidence, outcome, diagnostic):
             or evidence.dirty
             or row.get("content") != evidence.content
         ),
+        *_basis_problems(outcome, basis),
     )
     return checked(
-        h.freeze(
+        freeze(
             {
+                "answers": draft.get("answers", EMPTY),
                 "findings": draft.get("findings", ()),
+                "notes": draft.get("notes", ()),
                 "observations": observations,
                 "commit": evidence.commit,
                 "outcome": outcome,
                 "diagnostic": diagnostic,
                 **_content_field(evidence),
                 **_approval_field(evidence),
+                **_basis_field(basis),
             }
         ),
         problems,
     )
 
 
-def owner_lines(record, paradigm, flags):
-    findings = record.get("findings", ())
+BASIS_HOW = (
+    "Pass --basis with one or more distinct words of "
+    f"{ReviewBasis.vocabulary()}, comma separated, and close the review again."
+)
+
+
+def _basis_problems(outcome, basis):
+    """What is wrong with the basis of this close: missing while required, given to an accepted review, or outside the closed list."""
+    if basis.text is None:
+        if outcome == "rejected" and basis.required:
+            return (
+                Defect(
+                    "BasisMissing: review --basis",
+                    "A rejected review needs --basis: the reason it blocks, from the closed list.",
+                    BASIS_HOW,
+                    opt_out=basis.opt_out,
+                ),
+            )
+        return ()
+    if outcome != "rejected":
+        return (
+            Defect(
+                "BasisOnAccepted: review --basis",
+                "--basis belongs to a rejected review only, and this review is accepted.",
+                "Drop --basis, or close the review as rejected with its basis.",
+            ),
+        )
+    return tuple(
+        Defect("BasisInvalid: review --basis", problem, BASIS_HOW)
+        for problem in ReviewBasis.problems(basis.text)
+    )
+
+
+def _basis_field(basis):
+    return {} if basis.text is None else {"basis": ReviewBasis.parse(basis.text).text}
+
+
+def review_answer_problems(values, rows):
+    """Every defect of the answer a verb gives, in one pass, against the rows the prompt printed for its subject and size."""
+    answer = ReviewAnswer(
+        question=values.get("question"),
+        answer=QuestionAnswer(values["answer"]),
+        locator=values.get("locator"),
+        expected=values.get("expected"),
+        observed=values.get("observed"),
+        red=values.get("red"),
+        reason=values.get("reason"),
+        remediation=values.get("remediation"),
+        stage=AnswerStage(values["stage"]) if values.get("stage") else None,
+        mechanical=AnswerMechanical(values["mechanical"])
+        if values.get("mechanical")
+        else None,
+    )
+    return tuple(
+        Defect(defect.what, defect.why, defect.how, origin=defect.kind.value)
+        for defect in check_answer(answer, {row.id: row for row in rows})
+    )
+
+
+def answer_remedy(identity, subject, slice_id, row):
+    """The answer command for one printed row, complete but for its answer word and locator, which the reviewer supplies
+    (A4). The words and the options of the row's proof come from nwcore, the one place both tools read them. identity is the
+    scope flag and value (--feature f1 or --epic e1, or empty for a project); oracle and slice answers name their slice."""
+    words = answer_command_words(row, subject, QuestionAnswer.YES)
+    slice_words = (
+        ("--slice", str(slice_id))
+        if subject in ("oracle", "slice") and slice_id is not None
+        else ()
+    )
+    return shlex.join(
+        ["nwdes", *words[:3], *identity.split(), *words[3:5], *slice_words, *words[5:]]
+    )
+
+
+def scope_flags(scope):
+    """The scope flag and value a handoff names: --epic for an epic, --feature for a feature, none for a project."""
+    if isinstance(scope, h.Epic):
+        return f"--epic {scope.id}"
+    if isinstance(scope, h.Feature):
+        return f"--feature {scope.id}"
+    return ""
+
+
+def answer_instruction(row):
+    """What the reviewer replaces in the printed command, and the options a no needs for this row's proof."""
+    no_options = ", ".join(
+        word for word in answer_options(row, QuestionAnswer.NO) if word.startswith("--")
+    )
+    return (
+        ": replace 'yes' with 'no' or 'not-judged' where it applies and <PATH:LINE> with the path and line the answer rests on, "
+        f"such as README.md:1. A 'no' also takes {no_options}; a 'not-judged' takes --reason. "
+        "Then close again."
+    )
+
+
+def review_verdict(draft, subject, rows, identity, slice_id):
+    """The verdict a review's answers derive, or the refusal that lists what is still open (A4, A27: nothing is chosen)."""
+    floors = tuple(
+        f"F{number}" for number, _ in enumerate(draft.get("findings", ()), 1)
+    )
+    observed = {row["id"] for row in draft.get("observations", ())}
+    unknown = tuple(
+        Defect(
+            "UnknownObservation: " + row["observation"],
+            "A danger-floor finding cites an observation this review did not record, so the finding has no evidence.",
+            "Record the observation with nwdes review observation add, then rerun the finding with --observation R<n> from its reply.",
+        )
+        for row in draft.get("findings", ())
+        if row["observation"] not in observed
+    )
+    if unknown:
+        return checked(None, unknown)
+    verdict = derive_verdict(rows, answers_of(draft), floors=floors)
+    by_id = {row.id: row for row in rows}
+    if isinstance(verdict, DerivedIncomplete):
+        return checked(
+            None,
+            tuple(
+                Defect(
+                    "MissingAnswer: " + question,
+                    "The prompt printed this question and no answer is recorded for it, so the review is still open.",
+                    "Answer this question and every other printed question the same way, with "
+                    + answer_remedy(identity, subject, slice_id, by_id[question])
+                    + answer_instruction(by_id[question]),
+                )
+                for question in verdict.missing
+            ),
+        )
+    return Built(verdict)
+
+
+def without_answers(raw):
+    """The raw review record with its answers removed and its rejection kept: a working copy that the publish replaces
+    still counts as a round, while the answers it carried are the publish's own, never counted twice."""
+    parsed = h.parse_json(raw, "review record")
+    if isinstance(parsed, Refused) or not isinstance(parsed.value, Mapping):
+        return raw
+    return record_bytes(
+        freeze({**parsed.value, "answers": {}, "findings": [], "notes": []})
+    )
+
+
+def round_entries(records):
+    """The reviewed commits the stored review records name, from their raw bytes in the order given.
+
+    A record with no commit field is a legacy record that names no reviewed commit, so it counts as no round. A record
+    that cannot be read is refused: a skipped record would move the round count without a trace.
+    """
+    entries = []
+    defects = []
+    for raw in records:
+        parsed = h.parse_json(raw, "review record")
+        if isinstance(parsed, Refused):
+            defects.extend(parsed.defects)
+            continue
+        record = parsed.value
+        if not isinstance(record, Mapping):
+            continue
+        commit = record.get("commit")
+        outcome = record.get("outcome")
+        if isinstance(commit, str) and isinstance(outcome, str):
+            entries.append(ReviewedCommit(commit, outcome))
+    return checked(tuple(entries), tuple(defects))
+
+
+def round_line(records, limit, source):
+    """The review round line of raw review records, with the measurement nwexpress prints (ADR-CORE-004 D6)."""
+    entries = []
+    findings = []
+    for raw in records:
+        parsed = h.parse_json(raw, "review record")
+        if isinstance(parsed, Refused):
+            continue
+        record = parsed.value
+        if not isinstance(record, Mapping):
+            continue
+        commit = record.get("commit")
+        outcome = record.get("outcome")
+        if isinstance(commit, str) and isinstance(outcome, str):
+            entries.append(ReviewedCommit(commit, outcome))
+        findings.extend(
+            MeasuredFinding(
+                mechanical=row.get("mechanical", ""),
+                stage=row.get("stage", ""),
+            )
+            for row in record.get("findings", ())
+            if isinstance(row, Mapping)
+        )
+        findings.extend(
+            MeasuredFinding(
+                mechanical=answer.mechanical.value if answer.mechanical else "",
+                stage=answer.stage.value if answer.stage else "",
+            )
+            for answer in answers_of(record).values()
+            if answer.answer is QuestionAnswer.NO
+        )
+    metrics = ReviewMetrics.of(entries, findings)
+    return ReviewRounds.of(entries, limit, source).line(metrics)
+
+
+def owner_lines(findings, paradigm, flags):
     return "\n".join(
         "OWNER "
         + owner
@@ -396,7 +591,7 @@ def owner_lines(record, paradigm, flags):
         + owner
         for owner, target in FINDING_ROLES.items()
         for positions in (
-            tuple(i for i, row in enumerate(findings, 1) if row["owner"] == owner),
+            tuple(i for i, row in enumerate(findings, 1) if row.owner == owner),
         )
         if positions
         for role in (
@@ -407,21 +602,42 @@ def owner_lines(record, paradigm, flags):
     )
 
 
-def owner_findings(record, owner):
+def owner_findings(findings, owner):
     text = "\n\n".join(
         "\n".join(
-            name + ": " + row[name] for name in REVIEW_FINDING.index if name != "owner"
+            (
+                "question: " + row.question,
+                "location: " + row.locator,
+                "obligation: " + row.obligation,
+                "observation: " + row.observation,
+                "remediation: " + row.remediation,
+            )
         )
-        for row in record.get("findings", ())
-        if row["owner"] == owner
+        for row in findings
+        if row.owner == owner
     )
     return (text or "None.") + "\n"
+
+
+def review_subject(scope) -> str:
+    """The subject name a review scope judges: the list its answers are printed from."""
+    if isinstance(scope, _OracleScope):
+        return "oracle"
+    if isinstance(scope, _SliceScope):
+        return "slice"
+    if isinstance(scope, _CandidateScope):
+        return "candidate"
+    if isinstance(scope, _DesignScope):
+        return "design"
+    if isinstance(scope, RequirementsScope):
+        return "requirements"
+    return "slice" if scope.slice else "candidate"
 
 
 @dataclass(frozen=True)
 class RoleField:
     name: str
-    spec: h.Spec
+    spec: Spec
     required: bool = False
     repeated: bool = False
     alternative: str | None = None
@@ -477,7 +693,14 @@ class Legacy:
     slice: str | None
 
 
-ReviewScope = _OracleScope | _SliceScope | _CandidateScope | _DesignScope | Legacy
+ReviewScope = (
+    _OracleScope
+    | _SliceScope
+    | _CandidateScope
+    | _DesignScope
+    | RequirementsScope
+    | Legacy
+)
 
 
 def review_scope(
@@ -529,8 +752,7 @@ def review_scope(
                     + " without --slice.",
                 ),
             )
-            if selected in (ReviewSubject.CANDIDATE, ReviewSubject.DESIGN)
-            and slice_id is not None
+            if selected in FEATURE_SUBJECTS and slice_id is not None
             else ()
         ),
     )
@@ -545,6 +767,8 @@ def review_scope(
             return Built(_CandidateScope())
         case ReviewSubject.DESIGN:
             return Built(_DesignScope())
+        case ReviewSubject.REQUIREMENTS:
+            return Built(RequirementsScope())
 
 
 @dataclass(frozen=True)
@@ -567,46 +791,13 @@ class DraftKey:
                 suffix = ".candidate"
             case _DesignScope():
                 suffix = ".design"
+            case RequirementsScope():
+                suffix = ".requirements"
             case Legacy(slice_id):
                 suffix = "." + slice_id if slice_id else ""
             case slice_id:
                 suffix = "." + slice_id if slice_id else ""
         return self.kind + suffix + ".json"
-
-
-@dataclass(frozen=True)
-class Add:
-    path: tuple[str | int, ...]
-    value: object
-    issued_prefix: str = ""
-    counter: str = ""
-
-
-@dataclass(frozen=True)
-class Set:
-    path: tuple[str | int, ...]
-    value: object
-    merge: bool = False
-
-
-@dataclass(frozen=True)
-class Remove:
-    path: tuple[str | int, ...]
-    at: int | None = None
-    identity: str | None = None
-    amendment: object = None
-
-
-@dataclass(frozen=True)
-class Replace:
-    path: tuple[str | int, ...]
-    value: object
-    at: int | None = None
-    identity: str | None = None
-    children: tuple[str, ...] = ()
-
-
-Edit = Add | Set | Remove | Replace
 
 
 @dataclass(frozen=True)
@@ -619,7 +810,7 @@ class FieldRequirement:
 class Row:
     name: str
     path: tuple[str, ...]
-    spec: h.Spec
+    spec: Spec
     action: str = "add"
     place: str = ""
     scalar: bool = False
@@ -629,6 +820,8 @@ class Row:
     requirement: FieldRequirement | None = None
     # A keyed row that is only added or removed: no `set` verb is declared for it.
     revisable: bool = True
+    # A row whose set verb replaces the retained row for its key declares no remove verb: a second set is the correction.
+    removable: bool = True
     # Fields whose text must not be blank.
     filled: tuple[str, ...] = ()
 
@@ -710,8 +903,28 @@ def _missing_observation(values):
     return (h.uncited_verdict(values.get("expectation")),)
 
 
+def _missing_floor_observation(values):
+    return (
+        Defect(
+            "MissingFact: --observation",
+            "A floor finding names no observation. WHY: the danger floor blocks only on what the examiner observed as a user, so the finding cites that observation.",
+            "Record the observation with nwdes examine observation add --text TEXT, then rerun the finding with --observation O<n> from its reply.",
+        ),
+    )
+
+
+def _missing_review_floor_observation(values):
+    return (
+        Defect(
+            "MissingFact: --observation",
+            "A danger-floor finding names no observation. WHY: the floor blocks only on what the reviewer observed, so the finding cites that observation.",
+            "Record the observation with nwdes review observation add --text TEXT, then rerun the finding with --observation R<n> from its reply.",
+        ),
+    )
+
+
 def _missing_promise(values):
-    return h.slice_promise_problems(h.EMPTY, (), "product.slice")
+    return h.slice_promise_problems(EMPTY, (), "product.slice")
 
 
 def _rows(kind):
@@ -816,7 +1029,7 @@ def _rows(kind):
             Row(
                 "slice",
                 (),
-                h.record(("oracle",), oracle=h.LINE, supports=h.array(h.LINE)),
+                h.record(("oracle",), oracle=h.LINE, supports=array(h.LINE)),
                 "set",
                 "slice",
             ),
@@ -836,7 +1049,7 @@ def _rows(kind):
         return (Row("row", (), h.ACCEPTANCE_ROW),)
     if kind == "expectations":
         return (
-            Row("row", ("rows",), h.EXPECTATIONS.index["rows"].members[0]),
+            Row("row", ("rows",), h.EXPECTATION_ROW_INPUT),
             Row(
                 "waiver",
                 ("waivers",),
@@ -878,6 +1091,14 @@ def _rows(kind):
                 key=RoleField("expectation", h.REFERENCE, True),
                 requirement=FieldRequirement("observation", _missing_observation),
             ),
+            Row("note", ("notes",), h.EXAMINATION_NOTE, revisable=False),
+            Row(
+                "finding",
+                ("findings",),
+                h.EXAMINATION_FINDING,
+                requirement=FieldRequirement("observation", _missing_floor_observation),
+                revisable=False,
+            ),
         )
     if kind == "craft":
         return (
@@ -893,7 +1114,27 @@ def _rows(kind):
                 issued_prefix="R",
                 counter="next_review_observation",
             ),
-            Row("finding", ("findings",), REVIEW_FINDING),
+            Row(
+                "answer",
+                ("answers",),
+                REVIEW_ANSWER,
+                "set",
+                key=RoleField("question", h.LINE, True),
+                removable=False,
+            ),
+            Row(
+                "note", ("notes",), h.EXAMINATION_NOTE, revisable=False, removable=False
+            ),
+            Row(
+                "finding",
+                ("findings",),
+                REVIEW_FINDING,
+                requirement=FieldRequirement(
+                    "observation", _missing_review_floor_observation
+                ),
+                revisable=False,
+                removable=False,
+            ),
         )
     return ()
 
@@ -940,7 +1181,7 @@ def _fields(spec, path=(), required=True, alternative=None, selected=None):
         selector = path or (spec.discriminator,)
         return (
             RoleField(
-                _flag(selector), h.enum(*spec.index), required, alternative=alternative
+                _flag(selector), enum(*spec.index), required, alternative=alternative
             ),
             *tuple(
                 field
@@ -1006,19 +1247,20 @@ def _role_verbs(kind, policy=None):
         (*roots, RoleField("from-current", BOOL, True)),
     )
     outcome = (
-        h.enum("accepted", "rejected")
+        enum("accepted", "rejected")
         if kind in ("craft", "review")
-        else h.enum("accepted", "rejected", "indeterminate")
+        else enum("accepted", "rejected", "indeterminate")
     )
     closing = RoleVerb(
         kind,
         "close",
         (
             *roots,
-            RoleField("outcome", outcome, True),
+            *((RoleField("outcome", outcome, True),) if kind != "review" else ()),
             RoleField("diagnostic", h.TEXT, True),
             *((RoleField("revise", BOOL),) if kind == "expectations" else ()),
             *((RoleField("blocked-by", h.LINE),) if kind == "craft" else ()),
+            *((RoleField("basis", h.TEXT),) if kind == "review" else ()),
             *(
                 (RoleField("role", CRAFT_ACTOR, role_refused=True),)
                 if kind == "craft"
@@ -1057,7 +1299,7 @@ def _role_verbs(kind, policy=None):
                 RoleField("amendment-authority", h.TEXT),
                 RoleField("amendment-reason", h.TEXT),
             )
-            if kind == "product" and row.name == "promise"
+            if (kind, row.name) in (("product", "promise"), ("design", "adr"))
             else ()
         )
         return (
@@ -1106,14 +1348,20 @@ def _role_verbs(kind, policy=None):
                 if row.action == "add" and row.revisable
                 else ()
             ),
-            RoleVerb(
-                kind,
-                name + "remove",
-                (*roots, *selectors, *remove_fields),
+            *(
                 (
-                    *exclusive,
-                    *((("at", "id"),) if row.key is None else ()),
-                ),
+                    RoleVerb(
+                        kind,
+                        name + "remove",
+                        (*roots, *selectors, *remove_fields),
+                        (
+                            *exclusive,
+                            *((("at", "id"),) if row.key is None else ()),
+                        ),
+                    ),
+                )
+                if row.removable
+                else ()
             ),
         )
 
@@ -1126,7 +1374,7 @@ def _role_verbs(kind, policy=None):
                 RoleVerb(
                     kind,
                     "findings",
-                    (*roots, RoleField("owner", REVIEW_FINDING.index["owner"], True)),
+                    (*roots, RoleField("owner", REVIEW_OWNER, True)),
                 ),
             )
             if kind == "review"
@@ -1141,15 +1389,15 @@ def _value(spec, values, path=()):
         pairs = tuple(
             (name, _value(child, values, (*path, name))) for name, child in spec.members
         )
-        if path and not any(value not in (None, (), h.EMPTY) for _, value in pairs):
+        if path and not any(value not in (None, (), EMPTY) for _, value in pairs):
             return None
-        return h.Record((name, value) for name, value in pairs if value is not None)
+        return Record((name, value) for name, value in pairs if value is not None)
     if spec.kind == "choice":
         selector = values.get(_flag(path or (spec.discriminator,)))
         if selector not in spec.index:
             return None
         body = _value(spec.index[selector], values, path[:-1] if path else ())
-        return h.Record((*body.items(), (spec.discriminator, selector)))
+        return Record((*body.items(), (spec.discriminator, selector)))
     value = values.get(_flag(path))
     if spec.kind == "array":
         return tuple(value or ())
@@ -1158,7 +1406,7 @@ def _value(spec, values, path=()):
 
 def _problems(spec, value, path):
     if spec.kind == "integer":
-        return () if type(value) is int else (h._invalid(path, "Expected an integer."),)
+        return () if type(value) is int else (invalid(path, "Expected an integer."),)
     if spec.kind == "record" and any(
         child.kind == "integer" for _, child in spec.members
     ):
@@ -1168,9 +1416,9 @@ def _problems(spec, value, path):
             **{name: child for name, child in spec.members if child.kind != "integer"},
         )
         return (
-            *h._check(
+            *check(
                 ordinary,
-                h.Record((k, v) for k, v in value.items() if k in ordinary.index),
+                Record((k, v) for k, v in value.items() if k in ordinary.index),
                 path,
             ),
             *tuple(
@@ -1180,7 +1428,7 @@ def _problems(spec, value, path):
                 for p in _problems(child, value.get(k), path + "." + k)
             ),
         )
-    return h._check(spec, value, path)
+    return check(spec, value, path)
 
 
 def _kept_adr_members(value):
@@ -1242,7 +1490,7 @@ def prepare_edit(kind, verb, values, previous=None, policy=None):
             values.get("amendment-reason"),
         )
         amendment = (
-            h.Record((("authority", authority), ("reason", reason)))
+            Record((("authority", authority), ("reason", reason)))
             if authority is not None and reason is not None
             else None
         )
@@ -1257,6 +1505,10 @@ def prepare_edit(kind, verb, values, previous=None, policy=None):
     blank = row.blank_problems(values)
     if blank:
         return checked(None, blank)
+    if kind == "expectations" and row.path == ("rows",):
+        sourced = h.source_blind_row_problems(values)
+        if sourced:
+            return checked(None, sourced)
     value = _value(spec, values)
     if kind == "product" and row.name == "slice":
         defects = h.slice_promise_problems(
@@ -1289,7 +1541,7 @@ def prepare_edit(kind, verb, values, previous=None, policy=None):
             else ()
         )
         selected_value = (
-            h.Record(
+            Record(
                 (name, child) for name, child in value.items() if name not in children
             )
             if isinstance(value, Mapping)
@@ -1307,42 +1559,29 @@ def prepare_edit(kind, verb, values, previous=None, policy=None):
 
 def empty(kind):
     if kind == "craft":
-        return h.Record((("files", ()), ("commands", ())))
+        return Record((("files", ()), ("commands", ())))
     if kind == "review":
-        return h.Record(
-            (("findings", ()), ("observations", ()), ("next_review_observation", 1))
+        return Record(
+            (
+                ("answers", EMPTY),
+                ("findings", ()),
+                ("notes", ()),
+                ("observations", ()),
+                ("next_review_observation", 1),
+            )
         )
     if kind == "examine":
-        return h.Record(
-            (("observations", ()), ("verdicts", h.EMPTY), ("next_observation", 1))
+        return Record(
+            (("observations", ()), ("verdicts", EMPTY), ("next_observation", 1))
         )
-    return () if kind == "acceptance" else h.EMPTY
+    return () if kind == "acceptance" else EMPTY
 
 
-def _replace_at(data, path, transform):
-    if not path:
-        return transform(data)
-    key, *rest = path
-    if isinstance(key, int):
-        if not isinstance(data, tuple) or key >= len(data):
-            return refuse(
-                "DanglingReference: --model",
-                "The selected model does not exist in this draft.",
-                "Add the model before its children, or select its one-based position.",
-            )
-        value = _replace_at(data[key], tuple(rest), transform)
-        return (
-            value
-            if isinstance(value, Refused)
-            else (*data[:key], value, *data[key + 1 :])
-        )
-    current = data if isinstance(data, Mapping) else h.EMPTY
-    value = _replace_at(current.get(key, h.EMPTY), tuple(rest), transform)
-    return (
-        value
-        if isinstance(value, Refused)
-        else h.Record((*((k, v) for k, v in current.items() if k != key), (key, value)))
-    )
+_MISSING_MODEL = Defect(
+    "DanglingReference: --model",
+    "The selected model does not exist in this draft.",
+    "Add the model before its children, or select its one-based position.",
+)
 
 
 def _selected_promise(draft, edit):
@@ -1367,16 +1606,58 @@ def _selected_promise(draft, edit):
 
 def _with_retirement(draft, row, amendment):
     """The draft with the removed published row kept as a retirement, carrying its authority and reason."""
-    retired = h.Record(
+    retired = Record(
         (
             *((name, value) for name, value in row.items() if name != "amendment"),
             ("amendment", amendment),
         )
     )
-    return h.Record(
+    return Record(
         (
             *((name, value) for name, value in draft.items() if name != "retired"),
             ("retired", (*tuple(draft.get("retired", ())), retired)),
+        )
+    )
+
+
+def _with_adr_release(result, draft, edit, previous):
+    """The draft with a removed, published ADR kept as a release carrying its authority and reason.
+
+    A row that is not published (no key, or a key the published design does not declare) is removed
+    plainly: there is nothing to release. The key stays in the draft, so the close never issues it again.
+    """
+    rows = draft.get("adrs", ())
+    at = edit.at
+    if type(at) is not int or not 1 <= at <= len(rows):
+        return result
+    key = rows[at - 1].get("key")
+    declared = (getattr(previous, "design", None) or {}).get("adrs", ())
+    published = next((row for row in declared if row.get("key") == key), None)
+    if key is None or published is None:
+        return result
+    status = published["status"]
+    successor = (
+        status.removeprefix("Superseded by ")
+        if status != status.removeprefix("Superseded by ")
+        else None
+    )
+    released = Record(
+        (
+            ("key", key),
+            ("title", published["title"]),
+            ("status", status),
+            *((("successor", successor),) if successor else ()),
+            ("amendment", edit.amendment),
+        )
+    )
+    return Record(
+        (
+            *(
+                (name, value)
+                for name, value in result.items()
+                if name != "retired_adrs"
+            ),
+            ("retired_adrs", (*tuple(result.get("retired_adrs", ())), released)),
         )
     )
 
@@ -1391,7 +1672,7 @@ def _apply_waiver(draft, edit):
             "The draft holds no expectation row with this id, so there is nothing to waive.",
             "Name a row of the fixed set with --row, or open the set with nwdes expectations open --from-current first.",
         )
-    waivers = draft.get("waivers", h.EMPTY)
+    waivers = draft.get("waivers", EMPTY)
     if isinstance(edit, Remove):
         if identity not in waivers:
             return refuse(
@@ -1399,10 +1680,10 @@ def _apply_waiver(draft, edit):
                 "No waiver is recorded for this row in the draft, so there is nothing to remove.",
                 "Remove only a waiver that was recorded; nwdes expectations open --from-current shows the fixed rows.",
             )
-        kept = h.Record(
+        kept = Record(
             (name, value) for name, value in waivers.items() if name != identity
         )
-        return h.Record(
+        return Record(
             (*((k, v) for k, v in draft.items() if k != "waivers"), ("waivers", kept))
         )
     if identity in waivers:
@@ -1413,8 +1694,8 @@ def _apply_waiver(draft, edit):
             + identity
             + " before adding a new one.",
         )
-    added = h.Record((*waivers.items(), (identity, edit.value)))
-    return h.Record(
+    added = Record((*waivers.items(), (identity, edit.value)))
+    return Record(
         (*((k, v) for k, v in draft.items() if k != "waivers"), ("waivers", added))
     )
 
@@ -1436,18 +1717,14 @@ def apply_edit(draft, edit, previous=None):
             return checked(None, defects)
     if isinstance(edit, Add) and edit.issued_prefix:
         number = draft[edit.counter]
-        row = h.Record((("id", edit.issued_prefix + str(number)), *edit.value.items()))
-        return h.Record(
+        row = Record((("id", edit.issued_prefix + str(number)), *edit.value.items()))
+        return Record(
             (
                 *draft.items(),
                 (edit.counter, number + 1),
                 (edit.path[0], (*draft.get(edit.path[0], ()), row)),
             )
         )
-    if edit.path == ("slices",) and isinstance(edit, Add):
-        ceiling = h.slice_ceiling_defect(draft.get("slices", ()))
-        if ceiling is not None:
-            return checked(None, (ceiling,))
     if edit.path == ("slices",) and isinstance(edit, (Add, Replace)):
         if _problems(
             h.PRODUCT.index["promises"], draft.get("promises", ()), "product.promises"
@@ -1458,7 +1735,7 @@ def apply_edit(draft, edit, previous=None):
                 "Correct the promises with nwdes product promise add before adding slices.",
             )
         known = h.product_promise_ids(draft, previous)
-        if isinstance(known, h.UnavailableInput):
+        if isinstance(known, UnavailableInput):
             return checked(None, (known.defect,))
         defects = h.slice_promise_problems(edit.value, known, "product.slice")
         if defects:
@@ -1469,7 +1746,7 @@ def apply_edit(draft, edit, previous=None):
             return (*(current if isinstance(current, tuple) else ()), edit.value)
         if isinstance(edit, Set):
             return (
-                h.Record((*current.items(), *edit.value.items()))
+                Record((*current.items(), *edit.value.items()))
                 if edit.merge
                 and isinstance(current, Mapping)
                 and isinstance(edit.value, Mapping)
@@ -1479,7 +1756,7 @@ def apply_edit(draft, edit, previous=None):
             return None
         if isinstance(edit, Remove) and (
             not isinstance(current, tuple)
-            and current not in (h.EMPTY, None)
+            and current not in (EMPTY, None)
             and edit.at == 1
         ):
             return None
@@ -1518,7 +1795,7 @@ def apply_edit(draft, edit, previous=None):
         if isinstance(edit, Replace):
             prior = rows[index]
             value = (
-                h.Record(
+                Record(
                     (
                         *(
                             (name, prior[name])
@@ -1535,7 +1812,7 @@ def apply_edit(draft, edit, previous=None):
             return (*rows[:index], value, *rows[index + 1 :])
         return (*rows[:index], *rows[index + 1 :])
 
-    result = _replace_at(draft, edit.path, change)
+    result = replace_at(draft, edit.path, change, _MISSING_MODEL)
     if isinstance(result, Refused):
         return result
     if (
@@ -1549,10 +1826,42 @@ def apply_edit(draft, edit, previous=None):
             and h.published_promise_content(previous, selected.get("id")) is not None
         ):
             return _with_retirement(result, selected, edit.amendment)
+    if (
+        isinstance(edit, Remove)
+        and edit.path == ("adrs",)
+        and edit.amendment is not None
+    ):
+        return _with_adr_release(result, draft, edit, previous)
     return result
 
 
-def seed(previous, kind, slice=None, *, adr_bodies=h.EMPTY):
+def carry_kept(draft, kept, previous):
+    """The examination draft with the kept rows' earlier answers written in (A28).
+
+    Each kept row's earlier observations are issued again as draft observations under the draft's own counter
+    (next_observation), so no id collides with one the examiner recorded; the counter then moves past them. Shared by
+    the live close and the replay of a measured close, so both carry the same answers.
+    """
+    verdicts = dict(draft.get("verdicts") or {})
+    observations = [dict(row) for row in draft.get("observations") or ()]
+    number = draft.get("next_observation") or len(observations) + 1
+    for identity in kept:
+        earlier = previous[identity]
+        ids = []
+        for text in earlier.get("observations", ()):
+            ids.append("O" + str(number))
+            observations.append({"id": ids[-1], "text": text})
+            number += 1
+        verdicts[identity] = {"verdict": earlier["verdict"], "observations": ids}
+    return {
+        **draft,
+        "verdicts": verdicts,
+        "observations": observations,
+        "next_observation": number,
+    }
+
+
+def seed(previous, kind, slice=None, *, adr_bodies=EMPTY):
     if previous is None:
         return empty(kind)
     if kind in ("craft", "review"):
@@ -1564,15 +1873,15 @@ def seed(previous, kind, slice=None, *, adr_bodies=h.EMPTY):
                 + kind
                 + " close before retrying open --from-current.",
             )
-        # A reopened review keeps its findings and no observations: each observation is bound to
-        # the commit that recorded it, and a new round records its own. Its id counter continues
-        # after the published ids, so no new id repeats a published one.
-        return h.freeze(
+        # A reopened review keeps no observations and no answers: each is bound to the commit that
+        # recorded it, and a new round records its own. Its id counter continues after the published
+        # ids, so no new id repeats a published one.
+        return freeze(
             {
                 name: (
                     max(
                         (
-                            h.id_order(row["id"])[1]
+                            id_order(row["id"])[1]
                             for row in previous.get("observations", ())
                         ),
                         default=0,
@@ -1580,7 +1889,10 @@ def seed(previous, kind, slice=None, *, adr_bodies=h.EMPTY):
                     + 1
                     if kind == "review" and name == "next_review_observation"
                     else ()
-                    if kind == "review" and name == "observations"
+                    if kind == "review"
+                    and name in ("observations", "notes", "findings")
+                    else EMPTY
+                    if kind == "review" and name == "answers"
                     else previous.get(name, rows)
                 )
                 for name, rows in empty(kind).items()
@@ -1591,7 +1903,7 @@ def seed(previous, kind, slice=None, *, adr_bodies=h.EMPTY):
     if kind == "acceptance":
         value = previous.acceptance.get(slice, ())
     elif kind == "charter":
-        value = h.Record(
+        value = Record(
             (name, previous.charter[name])
             for name in h.CHARTER.index
             if previous.charter is not None and name in previous.charter
@@ -1599,19 +1911,19 @@ def seed(previous, kind, slice=None, *, adr_bodies=h.EMPTY):
     elif kind == "examine":
         return _seed_examination(previous)
     else:
-        value = getattr(previous, kind) or h.EMPTY
-    result = h.expanded(h.ROLE_SCHEMAS[kind], value, previous.facts)
+        value = getattr(previous, kind) or EMPTY
+    result = expanded(h.ROLE_SCHEMAS[kind], value, previous.facts)
     if kind == "product" and isinstance(result, Mapping):
         observations = {
             row["id"]: row["observation"] for row in result.get("slices", ())
         }
-        result = h.Record(
+        result = Record(
             (
                 *((k, v) for k, v in result.items() if k != "slices"),
                 (
                     "slices",
                     tuple(
-                        h.Record(
+                        Record(
                             (
                                 *((k, v) for k, v in row.items() if k != "depends_on"),
                                 (
@@ -1629,13 +1941,13 @@ def seed(previous, kind, slice=None, *, adr_bodies=h.EMPTY):
             )
         )
     if kind == "design" and result.get("adrs"):
-        result = h.Record(
+        result = Record(
             (
                 *((name, value) for name, value in result.items() if name != "adrs"),
                 (
                     "adrs",
                     tuple(
-                        h.Record(
+                        Record(
                             (
                                 *row.items(),
                                 *zip(
@@ -1652,11 +1964,11 @@ def seed(previous, kind, slice=None, *, adr_bodies=h.EMPTY):
                 ),
             )
         )
-    return h.freeze(result)
+    return freeze(result)
 
 
 def _seed_examination(previous):
-    verdicts = h.expanded(
+    verdicts = expanded(
         h.CANONICAL_SCHEMAS["examination"], previous.examination, previous.facts
     )
 
@@ -1670,7 +1982,7 @@ def _seed_examination(previous):
             *recorded,
             (
                 expectation,
-                h.Record(
+                Record(
                     (
                         *(
                             (name, child)
@@ -1686,16 +1998,16 @@ def _seed_examination(previous):
     observations, recorded = reduce(
         verdict, sorted(verdicts.items(), key=lambda pair: int(pair[0][1:])), ((), ())
     )
-    return h.Record(
+    return Record(
         (
             (
                 "observations",
                 tuple(
-                    h.Record((("id", "O" + str(index)), ("text", text)))
+                    Record((("id", "O" + str(index)), ("text", text)))
                     for index, text in enumerate(observations, 1)
                 ),
             ),
-            ("verdicts", h.Record(recorded)),
+            ("verdicts", Record(recorded)),
             ("next_observation", len(observations) + 1),
         )
     )
@@ -1723,7 +2035,7 @@ def _plain(value, *, keep_null=False):
 
 def envelope_bytes(draft, outcome, diagnostic):
     if isinstance(draft, Mapping) and "next_observation" in draft:
-        draft = h.Record(
+        draft = Record(
             (name, value) for name, value in draft.items() if name != "next_observation"
         )
     return json.dumps(
@@ -1815,7 +2127,7 @@ def argument_problems(kind, name, supplied, previous=None):
         ),
         *(
             (
-                h._invalid(
+                invalid(
                     "--id" if _has_identity(spec) else "--at",
                     "Select the retained row by its identity."
                     if _has_identity(spec)
@@ -1833,14 +2145,14 @@ def argument_problems(kind, name, supplied, previous=None):
             else ()
         ),
         *(
-            h._invalid(
+            invalid(
                 "--" + field.name, "This selected alternative requires its value.", True
             )
             for field in active
             if field.required and values.get(field.name) is None
         ),
         *(
-            h._invalid(
+            invalid(
                 "--" + field.name,
                 "This field does not belong to the selected alternative.",
             )

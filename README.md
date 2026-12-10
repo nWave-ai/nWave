@@ -9,12 +9,13 @@ New to the vocabulary? Each term below is defined at first use; the [glossary](h
 ## What is new in v4
 
 - **`nwdes` is the delivery tool.** One canonical handoff per feature; briefs, prompts, schemas and packets are rendered from it. The host invokes the roles.
+- **`nwexpress` runs one bounded change** with one executor agent and an independent reviewer, and records each step. [Read the guide](https://github.com/nWave-ai/nWave/tree/main/docs/guides/nwexpress/README.md).
 - **The previous delivery runtime was removed** from the source tree. `nwave-ai install`, `nwdes` and `code-fact` keep working.
 - **Python 3.11 or newer is required.** pip and uv refuse the install on Python 3.10.
 - **Commit attribution is on by default** (a `Co-Authored-By: nWave <nwave@nwave.ai>` trailer). An explicit off still wins.
 - **Jev is a per-project switch, decided at install or when a project is enabled.** Jev, the remote judgment service for bounded questions, is authorized by default in `nwdes`. Installing nWave, or running `nwave-ai project enable`, on a terminal asks whether Jev may be used in that project and records the answer as `"jev": "authorized"` or `"jev": "unauthorized"` in the project's `.nwave/config.json`; without a terminal the command writes the declared default and says so: `"jev": "authorized"`, or `"jev": "unauthorized"` when your machine-wide `~/.nwave/config.json` refuses Jev. `--jev unauthorized` on a call refuses it for that call. The `TYPESAFE_API_KEY` environment variable is only a technical prerequisite: nwdes only checks that it is set and never reads, stores or logs its value. [Configuring Jev](https://github.com/nWave-ai/nWave/tree/main/docs/guides/configuring-jev.md) shows how to set it. See [PRIVACY.md](PRIVACY.md).
 
-Full notes and upgrade steps: [release notes](https://github.com/nWave-ai/nWave/releases), [What's new in v4](https://github.com/nWave-ai/nWave/tree/main/docs/guides/whats-new-v4/), [Migrate from 3.x](https://github.com/nWave-ai/nWave/tree/main/docs/guides/migrating-from-3x.md).
+Full notes and upgrade steps: [release notes](https://github.com/nWave-ai/nWave/releases), [What's new in v4](https://github.com/nWave-ai/nWave/tree/main/docs/guides/whats-new-v4/), [Upgrade a project](https://github.com/nWave-ai/nWave/tree/main/docs/guides/upgrading-a-project.md), [Migrate from 3.x](https://github.com/nWave-ai/nWave/tree/main/docs/guides/migrating-from-3x.md).
 
 ## Install
 

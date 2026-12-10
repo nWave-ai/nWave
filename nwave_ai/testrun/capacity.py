@@ -28,7 +28,7 @@ def _usable_cores() -> int | None:
     return os.cpu_count()
 
 
-def _available_memory_mb() -> int | None:
+def available_memory_mb() -> int | None:
     """Memory available to new work, in megabytes, where the kernel publishes it."""
     try:
         lines = _MEMORY_FACTS.read_text(encoding="utf-8").splitlines()
@@ -44,7 +44,7 @@ def _available_memory_mb() -> int | None:
 
 def read_machine() -> tuple[MachineCapacity, tuple[str, ...]]:
     """The machine facts and a note for each one that could not be read."""
-    cores, memory = _usable_cores(), _available_memory_mb()
+    cores, memory = _usable_cores(), available_memory_mb()
     notes = tuple(
         f"NOTE: {fact} cannot be read on this platform; one run at a time, "
         "the declared fallback, applies whatever the ceiling"

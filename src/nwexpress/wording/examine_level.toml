@@ -1,0 +1,6 @@
+# The examine level section of the express prompt (nwexpress domain/examine_level.py). {line} is the examine level line that
+# nwcore writes. The generator writes src/nwexpress/configuration/wording_examine_level.py from this file; edit this file, then
+# run `python -m nwexpress.infrastructure.generate_wording` and commit both.
+
+[section]
+text = "\n## EXAMINE LEVEL\n{line}\nThe examiner runs under this level after the handoff; the level is fixed in the run workspace (examine-level.json) and does not change during the run.\n"

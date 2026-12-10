@@ -1,0 +1,47 @@
+# The words of the configuration keys nwexpress reads through nwcore's declared-key reader (infrastructure/declared_tiers.py).
+# A section holds the words of one key's refusal (the shape words of a file the tier cannot use) or the meaning of a closed
+# choice. The sentences are literal: a brace is text, and the domain reads each sentence unformatted.
+# The generator writes src/nwexpress/configuration/wording_declared_keys.py from this file; edit this file, then run
+# `python -m nwexpress.infrastructure.generate_wording` and commit both.
+
+[consent]
+object_why = "the consent file is read as a JSON object with a jev key"
+example = '{"jev": "authorized"}'
+example_suffix = ", or remove it"
+unreadable_why = "a consent file that cannot be read would silently change the Jev consent the executor sees"
+
+[state_strategy]
+object_why = "the configuration is read as a JSON object with a state.strategy key"
+example = '{"state": {"strategy": "journal"}}'
+example_suffix = ""
+unreadable_why = "a configuration file that cannot be read would silently change the state strategy"
+
+[review_rounds]
+object_why = "the configuration is read as a JSON object with a review.max_rounds key"
+example = '{"review": {"max_rounds": 2}}'
+example_suffix = ""
+unreadable_why = "a configuration file that cannot be read would silently change the review round limit"
+
+[examine_level]
+object_why = "the configuration is read as a JSON object with an examine.level key"
+example = '{"examine": {"level": "standard"}}'
+example_suffix = ""
+unreadable_why = "a configuration file that cannot be read would silently change the examine level"
+
+[skills_directory]
+object_why = "the configuration is read as a JSON object with a skills.directory key"
+example = '{"skills": {"directory": "/home/you/.omp/agent/skills"}}'
+example_suffix = ""
+unreadable_why = "a configuration file that cannot be read would silently move the skills the run names"
+
+[prose_roots]
+object_why = "the configuration is read as a JSON object with a prose.roots key"
+example = '{"prose": {"roots": ["docs/analysis/"]}}'
+example_suffix = ""
+unreadable_why = "a configuration file that cannot be read would silently change which changes an accepted review is carried over"
+
+[review_class_decision]
+meaning = "whether a packet at the review limit needs a class decision"
+
+[request_domains]
+meaning = "what an acceptance sentence with a quantifier must carry"

@@ -16,7 +16,7 @@ Convert oversized commands (500-2400 lines) to lean declarative definitions (40-
 1. **Classify**: dispatcher, orchestrator, or simple
 2. **Measure**: `wc -l` the file
 3. **Identify content categories** (approximate %): parameter parsing/validation | Workflow/orchestration logic | Agent prompt templates | Examples/documentation | Error handling | Boilerplate (orchestrator briefing, agent registry)
-4. **Flag reducible content**: Duplication from other commands (orchestrator briefing, agent registry, parameter parsing) | Domain knowledge belonging in agents (TDD phases, review criteria, methodology) | Dead code (deprecated formats, aspirational features, old signatures) | Verbose examples (JSON blocks exceeding 3 examples) | Aggressive language (count CRITICAL/MANDATORY/MUST)
+4. **Flag reducible content**: Duplication from other commands (orchestrator briefing, agent registry, parameter parsing) | Domain knowledge belonging in agents (TDD phases, review criteria, methodology) | Dead code (deprecated formats, aspirational features, old signatures) | Verbose examples (JSON blocks exceeding 3 examples)
 
 ## Phase 2: Extract
 
@@ -39,12 +39,7 @@ Command retains WHAT and success criteria. Agent owns HOW.
 ### 2c: Delete dead content
 Remove: deprecated format references | Aspirational unimplemented features | Verbose JSON contradicting current format | BUILD:INJECT placeholders | Mixed-language comments
 
-### 2d: Reduce aggressive language
-- "CRITICAL: You MUST extract..." -> "Extract..."
-- "MANDATORY: Use the Task tool" -> "Use the Task tool"
-- "NON-NEGOTIABLE requirement" -> Remove adjective entirely
-
-### 2e: Condense examples
+### 2d: Condense examples
 Keep 2-3 canonical examples max. Each demonstrates distinct pattern (correct usage, edge case, common mistake).
 
 ## Phase 3: Restructure
@@ -64,7 +59,6 @@ For orchestrators, add Phases section between overview and agent invocation.
 - [ ] Under size target (dispatchers: 40-150, orchestrators: 100-300)
 - [ ] No duplicated boilerplate
 - [ ] No domain knowledge belonging in agents
-- [ ] No aggressive language (CRITICAL/MANDATORY/MUST count = 0)
 - [ ] 2-3 examples max
 - [ ] No dead code or deprecated references
 - [ ] Declarative structure (WHAT not HOW)
@@ -73,7 +67,7 @@ For orchestrators, add Phases section between overview and agent invocation.
 
 ## Phase 5: Measure and Report
 
-Report before/after: Line count (target 60-80% reduction for large files) | Content categories removed/moved | Aggressive language removed | Dependencies created (shared preamble, agent skill additions)
+Report before/after: Line count (target 60-80% reduction for large files) | Content categories removed/moved | Dependencies created (shared preamble, agent skill additions)
 
 ## Special Case: develop.md (Mega-Orchestrator)
 

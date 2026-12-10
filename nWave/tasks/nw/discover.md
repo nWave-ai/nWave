@@ -25,8 +25,8 @@ neither discovery prose nor a copied role reply replaces that authority.
 
 ## Context Files Required
 
-- docs/project-brief.md — Initial product vision (if available)
-- docs/market-context.md — Market research and competitive landscape (if available)
+- project-brief.md — Initial product vision (if available), read with `nwdes document read --kind project-brief --name project-brief.md`
+- market-context.md — Market research and competitive landscape (if available), read with `nwdes document read --kind market-context --name market-context.md`
 
 ## Previous Artifacts
 
@@ -37,9 +37,9 @@ None (DISCOVER is the first wave).
 DISCOVER writes its lasting facts directly to the durable product SSOT — not
 to a per-wave decision file. Update the artifact that owns each fact:
 validated/invalidated assumptions and problem evidence go to
-`docs/product/vision.md` and/or `docs/product/jobs.yaml` (create under
-`docs/product/` if it does not yet exist — this is SSOT bootstrap); a
-quantified KPI baseline goes to `docs/product/kpi-contracts.yaml`. Preserve
+the product `vision.md` and/or `jobs.yaml` (created by handing them over with `nwdes document write --kind product --name NAME --body-file PATH`
+if they do not yet exist — this is SSOT bootstrap); a
+quantified KPI baseline goes to the product `kpi-contracts.yaml`, handed over with `nwdes document write --kind product --name kpi-contracts.yaml --body-file PATH`. Preserve
 provenance (source, sample size, date, confidence) inline in the updated
 artifact. Downstream waves read these SSOT files directly; there is no
 DISCOVER decision-summary ledger to assess instead.
@@ -54,7 +54,7 @@ Not applicable (DISCOVER is the first wave — no prior documents to update).
 
 Execute \*discover for {product-concept-name}.
 
-**Context Files:** docs/project-brief.md (if available) | docs/market-context.md (if available)
+**Context Files:** `nwdes document read --kind project-brief --name project-brief.md` (if available) | `nwdes document read --kind market-context --name market-context.md` (if available)
 
 **Configuration:**
 - interactive: high | output_format: markdown
@@ -90,7 +90,7 @@ assessment, solution testing signal, lean-canvas shape and interview
 citations — and updates only the durable product SSOT it owns:
 
 ```
-docs/product/
+product/ (product documents)
   vision.md and/or jobs.yaml     (updated with validated/invalidated assumptions + provenance)
   kpi-contracts.yaml             (updated, if a quantified baseline was established)
 ```

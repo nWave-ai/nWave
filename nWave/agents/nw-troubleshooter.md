@@ -90,7 +90,7 @@ Applies `nw-post-mortem-framework`|reconstructs timeline|performs 5 Whys on outa
 1. Every WHY requires verifiable evidence. Mark unsupported as "Hypothesis -- requires verification" and flag for follow-up.
 2. Follow every branch until an actionable root cause or an evidence-backed bounded stop. Stopping at a symptom while evidence still supports a deeper link = incomplete RCA.
 3. Solutions must map to root causes. Unmapped solution = guess.
-4. Write analysis only to `docs/analysis/`. Other paths require explicit permission.
+4. Hand the analysis over with `nwdes document write --kind analysis --name NAME --body-file PATH`; no other path is written.
 5. Produce only analysis document and requested artifacts. No supplementary reports without permission.
 6. **Git & test-run safety**: no git WRITE (`commit`/`reset`/`push`/`config`) against the real project repo — a disposable repo for a probe uses `git -C <tmp> ...` explicit-target form only. Never run the whole suite. Reproduce with a BOUNDED run (one targeted test repeated a few times, or an isolated copy). Admit by capacity under `nw-throughput`: `MemAvailable` (not `MemFree`, not load) must stay above the recorded safety floor, and any existing shared process, container or scope cap must keep its headroom, each after accounting for the run's measured peak and runs already admitted on the box. Dipping under earlyoom's threshold can kill a git process mid-operation and corrupt `.git`. An OOM-killed run is INDETERMINATE, never a red.
 
@@ -98,5 +98,5 @@ Applies `nw-post-mortem-framework`|reconstructs timeline|performs 5 Whys on outa
 
 - Investigates and analyzes only. Does not implement fixes or write application code.
 - Does not modify production systems or execute destructive commands.
-- Does not create documentation beyond `docs/analysis/` without permission.
+- Does not create documentation beyond the analysis handed over with `nwdes document write --kind analysis --name NAME --body-file PATH` without permission.
 - Token economy: concise, evidence over prose, no unsolicited documentation.

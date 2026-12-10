@@ -1,10 +1,11 @@
 """Write the stable nwexpress launcher for development installs.
 
-nwexpress ships no Python distribution (no pyproject or setup under
-``scripts/dev/nwexpress``), so pip creates no console script for the
-runtime-origin probe to observe and ``DevLaunchersPlugin`` cannot carry
-it. This plugin renders a small Python launcher over THIS checkout and
-writes it idempotently into the stable user bin instead. A non-dev
+nwexpress is a package of this checkout under ``src/nwexpress`` with a
+[project.scripts] entry, which pip installs into the environment it chose;
+``DevLaunchersPlugin`` probes only the nwdes origin. This plugin renders a
+small Python launcher over THIS checkout and writes it idempotently into the
+stable user bin, so ``nwexpress`` on the PATH runs this checkout's tool from any
+project. A non-dev
 install never creates it: creation is dev-gated inside the plugin, and
 a non-dev install instead removes a launcher a previous dev install
 wrote, so a dev-to-non-dev downgrade leaves no dangling private entry
@@ -15,7 +16,7 @@ registry stops at the first failing plugin, and the dev-launchers
 verdict is an environment observation (another checkout's runtime on
 PATH) that must not suppress the independent nwexpress launcher write. The
 traded case - a nwexpress refusal stopping the dev launchers - only arises
-when the checkout lacks scripts/dev/nwexpress or the bin directory is
+when the checkout lacks src/nwexpress or the bin directory is
 unwritable, where the dev launchers fail anyway.
 """
 
@@ -34,7 +35,7 @@ LAUNCHER_NAME = "nwexpress"
 # The launcher an earlier dev install wrote under the retired tool name; clean cutover removes it on install.
 RETIRED_LAUNCHER_NAME = "nwstep"
 _RETIRED_TOOL_SRC = "scripts/dev/nwstep/src"
-_TOOL_SRC = Path("scripts") / "dev" / "nwexpress" / "src"
+_TOOL_SRC = Path("src")
 _TOOL_PACKAGE = _TOOL_SRC / "nwexpress" / "__init__.py"
 
 
@@ -65,11 +66,11 @@ def is_nwave_launcher_text(text: str) -> bool:
 
     The uninstall may run after the checkout is gone, so ownership is the
     renderer's signature - a shebang, the sys.path insert of a checkout's
-    scripts/dev/nwexpress/src and the Cli import - not an exact render.
+    src and the Cli import - not an exact render.
     """
     return (
         text.startswith("#!")
-        and "scripts/dev/nwexpress/src" in text
+        and "/src'" in text
         and "from nwexpress.infrastructure.cli import Cli" in text
     )
 
@@ -147,7 +148,7 @@ class NwexpressLauncherPlugin(InstallationPlugin):
                 f"nwexpress source tree not found at {src_root}.",
                 "The launcher would point at a tool this checkout does not carry.",
                 "Run the development installation from the checkout hosting "
-                "scripts/dev/nwexpress.",
+                "src/nwexpress.",
             )
         failure = self._write(LauncherPlan(sys.executable, src_root))
         if failure is not None:
@@ -183,7 +184,7 @@ class NwexpressLauncherPlugin(InstallationPlugin):
                 f"{checkout / _TOOL_SRC if checkout else _TOOL_SRC}.",
                 "Nothing anchors the stable launcher to this checkout.",
                 "Run the development installation from the checkout hosting "
-                "scripts/dev/nwexpress.",
+                "src/nwexpress.",
             )
         expected = render_launcher(LauncherPlan(sys.executable, checkout / _TOOL_SRC))
         try:

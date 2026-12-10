@@ -63,6 +63,12 @@ supports and verification commands; do not invent legacy packet fields.
 Models and evidence remain external locators. Semantic compliance belongs to
 independent review and EXAMINE, not a substring gate or semantic classifier.
 
+## Event-model trace
+
+Read the design record with `nwdes document read --kind product --name architecture-brief.md`. When it holds a `## Domain Model` section with an event model (commands, events, read models), derive each acceptance scenario from a slice of it: every command, event and read model yields at least one Given/When/Then scenario, named after its source (`<Command|Event|ReadModel>: <name>`) so the trace is readable by name. Slices without a public-port observation return to the architect as a design question. When no event model exists, say in one line "No event model declared; scenarios derived from criteria." and change nothing else.
+
+Changed Model: when authoring finds a missing event or a wrong aggregate boundary, send a note to `nw-ddd-architect` (what changed, why, evidence: scenario name and observed counterexample) for the `## Changed Model` section of the design record. Never edit the Domain Model yourself.
+
 ## Test budgets and RED default (Ale 2026-10-30, hard law)
 
 Budgets: unit tests in milliseconds (<=10 ms each; ~10 ms setup per property
@@ -76,6 +82,30 @@ gating. An oracle case never executes a full installer or end-to-end
 lifecycle subprocess; where a lifecycle observation is genuinely required it
 is an integration concern that REUSES an existing prepared setup — never
 reinstalls per case.
+
+## Test scope selection (explicit, per criterion)
+
+Scope is chosen before generators, case counts or timeouts, and it is stated
+in the handoff — not implied by the test's location:
+
+1. For each criterion, name the law it protects and the smallest production
+   boundary that can falsify it. Broad business-rule generation goes to fast
+   unit/component properties that exercise production behavior, not inside
+   an expensive multi-component journey unless there is an explicit
+   boundary-sensitive reason; the generator's support for broad execution
+   is not one.
+2. Focused real integration tests carry only the claims smaller tests cannot
+   prove: persistence, serialization, delivery, runtime replay,
+   deduplication, concurrency. Broad-stack/E2E journeys stay on critical
+   journeys and important failure classes — never the full business-rule
+   matrix through the whole stack by default.
+3. When splitting a broad test, map every existing obligation to a
+   lower-level test or to retained boundary evidence first. Do not merely
+   lower the case count, shard the same expensive loop, replace runtime proof
+   with a fake, or drop safety assertions.
+4. A large timeout or high case count is not evidence the scope is right —
+   question the scope before proposing either. A property timeout does not
+   even cancel the running work, and shrinking needs further runs.
 
 ## Reasoning Mandate (Caveman)
 
