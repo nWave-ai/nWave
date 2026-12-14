@@ -27,6 +27,12 @@ NWDES_LOCATION_ROWS = (
         "git.private.workspaces", LocationKind.CHILD, "workspaces", parent="git.private"
     ),
     LocationRow("examine.scratch", LocationKind.SYSTEM, "nwdes-examine-"),
+    LocationRow(
+        "examine.scratch.suites",
+        LocationKind.CHILD,
+        "suite-output",
+        parent="examine.scratch",
+    ),
     LocationRow("approval.scratch", LocationKind.SYSTEM, "nwdes-approval-"),
     LocationRow("working.scratch", LocationKind.SYSTEM, "nwdes-working-"),
     LocationRow("candidate.scratch", LocationKind.SYSTEM, "nwdes-candidate-"),

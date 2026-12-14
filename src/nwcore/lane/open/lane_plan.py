@@ -22,3 +22,4 @@ class LanePlan:
     lane_folder: Path | None
     notes: tuple[LaneNote, ...]
     hooks_before: tuple[bytes | None, ...] | None
+    authorized_by: str | None = None

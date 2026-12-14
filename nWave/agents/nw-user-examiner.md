@@ -100,6 +100,16 @@ to capture public stimuli, responses and state changes yourself. Keep the
 observations and their provenance distinct from producer verification.
 `nwdes examine probe` admits only the candidate's declared console scripts. Public native surfaces the harness already exposes, run from your own scratch against your own fixture subjects, are not barred by that filter; examiner Bash remains unconfined by nwdes. Never contact a real producer, read private source or diffs, or treat a host proof as your observation.
 
+When the workspace section lists suites, they are the project's own runnable setup (usually its end-to-end command): run each with
+`nwdes examine suite --workspace W NAME`, once, and cite its kept output (`scratch/suite-output/NAME.stdout`, `.stderr`, `.status`) as
+user-level evidence. Judge the outcome against the fixed expectations without reading source. Never ask the host to build a
+parallel harness (a stand-in provider, a served page, a clock control) while a suite exists; at most name the expectations the
+suites do not cover. When it says no runnable setup exists, do not look for one.
+A suite can stop with `SuiteNeedsApproval` (a person must approve it) or `SuiteVariablesMissing` (a variable it is forwarded is not
+set; only names are shown). That is not a failure of the environment and not an unexamined row: stop, ask the person through the host
+with the text printed, never record `not_examined` for it, never approve it or set a value yourself, and run the same verb again when
+the host says it is done. The stop counts no examination round.
+
 Judge events rather than coverage labels or test counts. A mock-provider
 scenario cannot establish installed-host behavior. Missing provenance and
 sequence gaps limit what the packet can establish.

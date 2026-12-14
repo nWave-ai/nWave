@@ -341,6 +341,36 @@ def _refuse_committed_oracles(args, ports, scope):
     return None
 
 
+def unverified_oracle_lines(root, directory, inspected, slices=None):
+    """One COULD NOT VERIFY line for each slice that declares an oracle and has no oracle review record (t-1133): nothing
+    compared its oracle with an approved copy. slices names the slices to read, in order; None reads every declared slice.
+    Nothing prints for a slice that has a record or declares no oracle. An unreadable record is refused where it is read."""
+    if inspected is None or isinstance(inspected.result, Refused):
+        return ()
+    declared = (inspected.result.value.design or {}).get("slices") or {}
+    lines = []
+    for slice_id in sorted(declared) if slices is None else slices:
+        if not (declared.get(slice_id) or {}).get("oracle"):
+            continue
+        record = _approval_record(root, directory, slice_id)
+        if isinstance(record, Built) and record.value is None:
+            lines.append(
+                approval_defects.oracle_unverified(APPROVAL_COMMANDS, slice_id)
+            )
+    return tuple(lines)
+
+
+def unverified_packet_lines(root, handoff_path, inspected):
+    """The COULD NOT VERIFY lines for the handoff a review or examine packet reads (t-1133). They go to stderr: the
+    packet's stdout is the packet bytes the reviewer and the prompt bind, and it does not change."""
+    if handoff_path is None or inspected is None:
+        return ()
+    directory = repository_path(
+        Path(os.path.relpath(Path(handoff_path).absolute().parent, root))
+    )
+    return unverified_oracle_lines(root, directory, inspected)
+
+
 def _inside(tree, declared):
     """The path of a root-relative declared file inside tree, or None when it escapes tree."""
     root = Path(tree).resolve()

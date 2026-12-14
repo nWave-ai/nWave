@@ -134,11 +134,11 @@ When [situation/push], I want to [motivation/pull], so I can [outcome/functional
 
 Validate with user: "Did I capture that correctly?" Refine until the user confirms.
 
-If multiple jobs emerge, note each separately — opportunity scoring (load `jtbd-opportunity-scoring`) determines priority.
+If multiple jobs emerge, note each separately — opportunity scoring (read `~/.claude/skills/nw-jtbd-opportunity-scoring/SKILL.md`) determines priority.
 
 ## Cross-References
 
-- For core JTBD theory and job story format: load `jtbd-core` skill
-- For prioritization using opportunity scoring: load `jtbd-opportunity-scoring` skill
+- For core JTBD theory and job story format: read `~/.claude/skills/nw-jtbd-core/SKILL.md`
+- For prioritization using opportunity scoring: read `~/.claude/skills/nw-jtbd-opportunity-scoring/SKILL.md`
 - For translating discoveries to BDD scenarios: load `jtbd-bdd-integration` skill
 - For original Switch interview methodology (human-to-human customer research): see Bob Moesta, "Demand-Side Sales 101"

@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # Context Residency
 
-**Composition:** Load with `nw-cross-cutting-invariants`; no forced sequence; return to its routing table for other concerns.
+**Composition:** Read `~/.claude/skills/nw-cross-cutting-invariants/SKILL.md` alongside it; no forced sequence; return to its routing table for other concerns.
 
 ## `context:pay-on-demand-not-every-session` — resident context is paid every session (STANDING)
 

@@ -248,7 +248,7 @@ Two things to notice:
 1. **Both test files and production files changed in the same commit** -- proof that tests and code were written together, not after the fact.
 2. **The host observes the declared RED and GREEN runs.** nwdes builds delivery artifacts; it does not enforce phases. Read the command results rather than inferring the sequence from a summary.
 
-> **If you see more commits than expected**: The crafter may write multiple unit tests per step. Each step still produces exactly one commit at the end.
+> **If you see more commits than expected**: The crafter may write several scenarios per step. Each step still produces exactly one commit at the end.
 
 *Next: you will learn what the adversarial reviewer checks.*
 

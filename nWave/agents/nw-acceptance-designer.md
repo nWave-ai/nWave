@@ -71,8 +71,9 @@ Changed Model: when authoring finds a missing event or a wrong aggregate boundar
 
 ## Test budgets and RED default (Ale 2026-10-30, hard law)
 
-Budgets: unit tests in milliseconds (<=10 ms each; ~10 ms setup per property
-case); integration tests in seconds. Tests covering an already-satisfied
+Budgets: acceptance scenarios through the public port in milliseconds (<=10 ms each; ~10 ms setup per property
+case); integration and walking-skeleton tests in seconds. A unit test is a very rare exception and carries a written
+reason. Tests covering an already-satisfied
 obligation may pass; a test covering a declared-not-yet-deployed obligation
 is RED by default — its natural committed state is observed failure on the
 public port. Do not substitute pass/xfail bridging for RED, and do not
@@ -83,6 +84,19 @@ lifecycle subprocess; where a lifecycle observation is genuinely required it
 is an integration concern that REUSES an existing prepared setup — never
 reinstalls per case.
 
+## Scenarios through the public port, existing tests first (Ale 2026-12-10)
+
+The normal test is an acceptance scenario that enters through a declared public port and observes the result there. A normal
+oracle does not import a private function, replace an internal with a monkeypatch, read the source text of the product or pin
+where a thing lives or what its wording is: such a test breaks when the code is rearranged and proves nothing a user sees.
+Two exceptions stay open, each stating its reason: a unit test (very rare, written reason) and an architecture fitness
+function that guards one property whose violation is costly to repair. Before authoring, search the existing scenarios and the step catalog for the observation: write only what is
+missing, and name the existing scenario that already covers each obligation you do not write. When an existing test covers
+the same obligation, or pins a detail of the implementation, propose its removal in the handoff with the evidence: the
+obligation it protected, the scenario that now protects it, and the falsification that shows the surviving scenario fails
+when the behaviour is broken. Equal line coverage is a reason to look, not a proof of redundancy: different assertions or a
+subprocess can tell behaviours apart.
+
 ## Test scope selection (explicit, per criterion)
 
 Scope is chosen before generators, case counts or timeouts, and it is stated
@@ -90,7 +104,7 @@ in the handoff — not implied by the test's location:
 
 1. For each criterion, name the law it protects and the smallest production
    boundary that can falsify it. Broad business-rule generation goes to fast
-   unit/component properties that exercise production behavior, not inside
+   scenario properties through the public port, not inside
    an expensive multi-component journey unless there is an explicit
    boundary-sensitive reason; the generator's support for broad execution
    is not one.

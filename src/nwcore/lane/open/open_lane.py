@@ -152,6 +152,7 @@ def _steps(  # noqa: PLR0913, PLR0917
         lane_folder=plan.lane_folder,
         hooks=hooks,
         notes=plan.notes,
+        authorized_by=plan.authorized_by,
     )
 
 

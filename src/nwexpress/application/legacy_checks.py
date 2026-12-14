@@ -24,6 +24,10 @@ from nwcore.review.derived_verdict import (
     DerivedRejected,
     DerivedVerdict,
 )
+from nwcore.review.file_reason import FileReason
+from nwcore.review.form_fix_only import FormFixOnly
+from nwcore.review.form_fix_site import FormFixSite
+from nwcore.review.not_form_fix_only import NotFormFixOnly
 from nwcore.review.prose_only import ProseOnly
 from nwcore.review.question_answerer import QuestionAnswerer
 from nwexpress.application import (
@@ -60,6 +64,7 @@ from nwexpress.domain.message_item import MessageItem
 from nwexpress.domain.observed_candidate import Observed
 from nwexpress.domain.output_limits import OutputLimits
 from nwexpress.domain.prediction import Prediction
+from nwexpress.domain.printed_output import printed_clause
 from nwexpress.domain.refusal import Refusal
 from nwexpress.domain.refusal_id import RefusalId
 from nwexpress.domain.request_sentences import RequestSentences
@@ -82,6 +87,7 @@ if TYPE_CHECKING:
     from nwcore.mode import Mode, Size, StepSpec
     from nwcore.mode.judge_decl import JudgeDecl
     from nwcore.review.not_prose_only import NotProseOnly
+    from nwcore.review.review_answer import ReviewAnswer
     from nwcore.review.review_log import ReviewLog
     from nwexpress.application.prose_carry_port import ProseCarryPort
     from nwexpress.domain.slice_plan import SlicePlan
@@ -164,9 +170,11 @@ class LegacyChecks:
         how: HowLine,
         home: Path,
         carry: ProseCarryPort,
+        clock: Callable[[], str],
         replaying: bool = False,
     ) -> None:
         self._carry = carry
+        self._clock = clock
         self._home = home
         self._carried: list[Carried] = []
         self._pending: Carried | None = None
@@ -190,7 +198,7 @@ class LegacyChecks:
             baseline, self._runner, workspace.directory, home
         )
         self._formal_model = FormalModelCheck(self._contracts)
-        self._red = RedRun(self._runner, workspace, baseline, limit)
+        self._red = RedRun(self._runner, workspace, baseline, limit, self._clock)
         self._refactoring = Refactoring(self._runner, workspace, baseline, bound, limit)
         self._compared = BaselineCompare(
             self._runner, baseline, workspace.directory, limit
@@ -240,7 +248,7 @@ class LegacyChecks:
         root = self._root
         self._refuse_frozen(step, log)
         values, commands = self._accept(step, admitted, root)
-        self._refuse_unreviewed(step, log, root)
+        self._refuse_unreviewed(step, log, root, journal)
         self._refuse_absent_required(step, values)
         sentences = self._request_sentences(step, values, root)
         self._check_coverage(step, journal, values, sentences, root)
@@ -352,7 +360,68 @@ class LegacyChecks:
                 refusal_id=RefusalId.STEP_REFUSED,
             )
 
-    def _refuse_unreviewed(self, step: StepSpec, log: ReviewLog, root: Path) -> None:
+    def _form_fix(
+        self,
+        root: Path,
+        accepted: str,
+        observed: str,
+        fixes: tuple[ReviewAnswer, ...],
+    ) -> FormFixOnly | NotFormFixOnly:
+        """Whether the change since the accepted candidate fixes the cited form findings and nothing else. A finding whose
+        locator names no PATH:LINE cannot be located, so it defeats the proof and the old path (a new round) applies."""
+        sites = tuple(FormFixSite.of(answer.locator) for answer in fixes)
+        unlocated = [
+            FileReason(
+                answer.question,
+                f"its locator {answer.locator!r} names no PATH:LINE, so the fix cannot be located",
+            )
+            for answer, site in zip(fixes, sites, strict=True)
+            if site is None
+        ]
+        if unlocated:
+            return NotFormFixOnly(tuple(unlocated))
+        located = tuple(site for site in sites if site is not None)
+        return self._carry.form_fix(root, accepted, observed, located)
+
+    def _verifications_hold(
+        self, journal: Journal, root: Path
+    ) -> tuple[FileReason, ...]:
+        """The second proof of a form fix: each declared command that must pass, run again on the candidate now, ends as it
+        ended when its step was recorded. The runner is the one that recorded it, so the run goes through the same queue and
+        within the same bound; a command that cannot be run again, or ends differently, is a reason."""
+        reasons: list[FileReason] = []
+        for spec in self._schema.steps:
+            for field in spec.fields:
+                if field.kind is not FieldKind.COMMAND or field.expect != "pass":
+                    continue
+                kept = journal.latest_value(spec.id, field.name)
+                if kept is None:
+                    continue  # the step is not recorded yet, or the field was not given: there is no earlier end to compare
+                if (
+                    not isinstance(kept, dict)
+                    or not kept.get("argv")
+                    or kept.get("exit_code") is None
+                ):
+                    reasons.append(
+                        FileReason(
+                            f"{spec.id}.{field.name}",
+                            "its recorded value holds no argument vector or no exit code, so the declared command cannot be run again and the fix cannot be shown to keep its result",
+                        )
+                    )
+                    continue
+                outcome = self._runner.run(list(kept["argv"]), root)
+                if outcome.exit_code != kept.get("exit_code"):
+                    reasons.append(
+                        FileReason(
+                            f"{spec.id}.{field.name}",
+                            f"the declared command {' '.join(kept['argv'])!r} ended with {kept.get('exit_code')} when the step was recorded and ends with {outcome.exit_code} on the fixed candidate",
+                        )
+                    )
+        return tuple(reasons)
+
+    def _refuse_unreviewed(
+        self, step: StepSpec, log: ReviewLog, root: Path, journal: Journal
+    ) -> None:
         """The handoff at the sizes reviewed on the delivery, and the examine at the examined sizes, need an accepted review of the candidate on disk."""
         if not review_gate.applies(step.id, self._size, self._workflow.size_rules):
             return
@@ -362,21 +431,44 @@ class LegacyChecks:
         identity = observed.identity.text if isinstance(observed, Observed) else None
         frozen = log.latest_packet
         carried: Carried | None = None
-        not_carried: NotProseOnly | None = None
-        if identity is not None and frozen is not None and frozen.candidate != identity:
-            proof = self._carry.carry(root, self._home, frozen.candidate, identity)
-            if isinstance(proof, ProseOnly):
-                carried = Carried.of(0, "", frozen.candidate, identity, proof)
-                identity = frozen.candidate
-            else:
-                not_carried = proof
-        derives = rework.derives_accepted(
-            log,
-            self._size,
-            review_questions.lists_of_workspace(self._workspace),
-            production=review_questions.production_of(self._workspace),
+        not_carried: NotProseOnly | NotFormFixOnly | None = None
+        lists = review_questions.lists_of_workspace(self._workspace)
+        production = review_questions.production_of(self._workspace)
+        form_fixes = rework.open_form_fixes(
+            log, self._size, lists, production=production
         )
-        refused = review_gate.unreviewed(log, identity, derives, not_carried)
+        if identity is not None and frozen is not None and frozen.candidate != identity:
+            if form_fixes:
+                # Open form findings are cleared only by a fix of the cited places, whatever else the change is.
+                fixed = self._form_fix(root, frozen.candidate, identity, form_fixes)
+                held = (
+                    self._verifications_hold(journal, root)
+                    if isinstance(fixed, FormFixOnly)
+                    else ()
+                )
+                if isinstance(fixed, FormFixOnly) and not held:
+                    carried = Carried.of_form(0, "", frozen.candidate, identity, fixed)
+                    identity = frozen.candidate
+                    form_fixes = ()
+                elif isinstance(fixed, FormFixOnly):
+                    not_carried = NotFormFixOnly(held)
+                else:
+                    not_carried = fixed
+            else:
+                proof = self._carry.carry(root, self._home, frozen.candidate, identity)
+                if isinstance(proof, ProseOnly):
+                    carried = Carried.of(0, "", frozen.candidate, identity, proof)
+                    identity = frozen.candidate
+                else:
+                    not_carried = proof
+        derives = rework.derives_accepted(log, self._size, lists, production=production)
+        refused = review_gate.unreviewed(
+            log,
+            identity,
+            derives,
+            not_carried,
+            tuple(f"{answer.question} at {answer.locator}" for answer in form_fixes),
+        )
         if refused is None:
             self._pending = carried
             return
@@ -409,7 +501,12 @@ class LegacyChecks:
             f"run {packet}, answer each question it prints with {answer}, then {close}"
         )
         if not_carried is not None:
-            how += "; this change needs a new round because it is not prose only (to carry a review over a document change, declare the document's folder in prose.roots of .nwave/config.json and commit it first)"
+            how += "; this change needs a new round because it is not prose only and does not only fix the cited form findings (the reasons are above; to carry a review over a document change, declare the document's folder in prose.roots of .nwave/config.json and commit it first)"
+        elif form_fixes:
+            how = (
+                "fix each cited form finding in this lane (a change within 5 lines of the cited line), commit it, and record "
+                "this step again: the accepted review is carried over a change that only fixes those places, with no new round"
+            )
         what, why = refused
         raise Refusal(what, why, how, refusal_id=RefusalId.STEP_REFUSED)
 
@@ -789,8 +886,14 @@ class LegacyChecks:
             raise checker.report_refusal(
                 result.report_verdict,
                 str(result.command.report),
-                root,
+                root.resolve(),
                 limit=self._limit,
+                command=result.command.argv,
+                output_note=printed_clause(
+                    result.observation.run.output,
+                    result.command.argv,
+                    "; the run printed",
+                ),
             )
         run = result.observation.run
         kept = self._keep_text(f"{step.id}.{checker.name}", run.output)

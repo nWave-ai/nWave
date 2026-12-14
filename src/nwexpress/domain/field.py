@@ -7,6 +7,7 @@ This class keeps the nwexpress families and renders every refusal with the words
 
 from __future__ import annotations
 
+import shlex
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -44,6 +45,7 @@ from nwexpress.domain.typesafe_outcome import TypesafeOutcome
 
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from nwcore.review.question_row import QuestionRow
     from nwcore.review.review_answer import ReviewAnswer
     from nwcore.command.command_outcome import CommandOutcome
@@ -368,10 +370,29 @@ class Field:
             fault=Fault.COMMAND,
         )
 
-    def no_report(
-        self, report: str, where: Path, exit_code: int | None, *, copied: bool
+    def no_report(  # noqa: PLR0913 - one keyword per fact the refusal names
+        self,
+        report: str,
+        where: Path,
+        exit_code: int | None,
+        *,
+        copied: bool,
+        command: Sequence[str] = (),
+        reason: str = "",
+        output_note: str = "",
     ) -> Refusal:
-        """The refusal of a command that wrote no report. A command that ran and exited non-zero is said to have run; the tool cannot tell its compile error from a runner that cannot write this format, so the HOW names the directory it ran in."""
+        """The refusal of a command that wrote no report. ``where`` is the folder the command ran in, already absolute: the caller resolves it, so this decision reads no file system. A run the tool stopped before its exit gives the reason the tool gave; a run that ended names its exit and what it printed (``output_note``, a clause the caller built). Every branch names the command and the absolute report path and folder it looked in."""
+        absolute = where / DeclaredPath.parse(report).text
+        shown = shlex.join(command) if command else "the command"
+        if reason and exit_code is None:
+            return Refusal(
+                refusal_id=RefusalId.CHECK_FAILED,
+                what=f"'{self.name}' wrote no report at '{absolute}' and its command gave no exit code",
+                why=f"the tool stopped the command before it ran to an exit, so no test ran and no test is judged: {reason}",
+                how=f"fix the reason named in WHY, then run `{shown}` by hand in '{where}' and check that it writes the report at '{absolute}'; then record this step again",
+                field=self.name,
+                fault=Fault.COMMAND,
+            )
         if exit_code not in (0, None):
             where_copied = (
                 " (the declared test files are copied there first; the directory stays until the next RED run)"
@@ -381,8 +402,8 @@ class Field:
             return Refusal(
                 refusal_id=RefusalId.CHECK_FAILED,
                 what=f"'{self.name}' ran and exited {exit_code}, but wrote no report at '{report}'",
-                why="the tool reads only the report the command writes, and cannot tell a compile error from a runner that cannot write this report format, so no test is judged",
-                how=f"run the command by hand in '{where}'{where_copied} and read what it prints: if it prints failing tests, make the runner write an open JUnit XML report at '{report}' (a reporter option, a configuration file, or a converter step inside the command); if it prints a compile or setup error, fix that error; then record this step again",
+                why=f"the tool reads only the report the command writes, and cannot tell a compile error from a runner that cannot write this report format, so no test is judged{output_note}",
+                how=f"run {shown} by hand in '{where}'{where_copied} and read what it prints: if it prints failing tests, make the runner write an open JUnit XML report at '{report}' (a reporter option, a configuration file, or a converter step inside the command); if it prints a compile or setup error, fix that error; then record this step again",
                 field=self.name,
                 fault=Fault.COMMAND,
             )
@@ -390,8 +411,8 @@ class Field:
             return Refusal(
                 refusal_id=RefusalId.CHECK_FAILED,
                 what=f"'{self.name}' exited 0, and wrote no report at '{report}'",
-                why="the tool cannot tell whether the tests ran and passed or never ran, because it reads only the report the command writes, so no test is judged",
-                how=f"run the command by hand in '{where}' and read what it prints; make the runner write an open JUnit XML report at '{report}' (a reporter option, a configuration file, or a converter step inside the command); then record this step again",
+                why=f"the tool cannot tell whether the tests ran and passed or never ran, because it reads only the report the command writes, so no test is judged{output_note}",
+                how=f"run {shown} by hand in '{where}' and read what it prints; make the runner write an open JUnit XML report at '{report}' (a reporter option, a configuration file, or a converter step inside the command); then record this step again",
                 field=self.name,
                 fault=Fault.COMMAND,
             )
@@ -448,20 +469,30 @@ class Field:
                     fault=Fault.COMMAND,
                 )
 
-    def report_refusal(
+    def report_refusal(  # noqa: PLR0913 - one keyword per fact the refusal names
         self,
         verdict: CommandVerdict,
         report: str,
         where: Path,
         *,
         limit: CommandBoundLimit,
+        command: Sequence[str] = (),
+        output_note: str = "",
     ) -> Refusal:
-        """The refusal of a command's report verdict: a run stopped at its bound, a missing, an unreadable or a test-less report."""
+        """The refusal of a command's report verdict: a run stopped at its bound, a missing, an unreadable or a test-less report. ``where`` is the folder the command ran in, absolute: the caller resolves it."""
         match verdict.kind:
             case CommandVerdictKind.TIMED_OUT:
                 return self.timed_out(verdict.seconds, limit=limit)
             case CommandVerdictKind.NO_REPORT:
-                return self.no_report(report, where, verdict.exit_code, copied=False)
+                return self.no_report(
+                    report,
+                    where,
+                    verdict.exit_code,
+                    copied=False,
+                    command=command,
+                    reason=verdict.reason,
+                    output_note=output_note,
+                )
             case CommandVerdictKind.UNREADABLE_REPORT:
                 return self.refuse(
                     RefusalId.CHECK_FAILED,

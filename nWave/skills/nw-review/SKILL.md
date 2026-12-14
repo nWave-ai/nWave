@@ -7,11 +7,11 @@ argument-hint: '[owner] [repository-relative artifact or diff identity]'
 
 # NW-REVIEW
 
-Before diagnosing or assigning corrections, load `nw-cross-cutting-invariants`
+Before diagnosing or assigning corrections, read `~/.claude/skills/nw-cross-cutting-invariants/SKILL.md`
 and apply `delivery:trustworthy-baseline-and-repair-scope`. A blocking observation
 requires attention; it does not alone authorize an independent repair.
 
-Load `nw-cross-cutting-invariants` and apply `flow:findings-go-to-the-owner-directly` when exchanging findings or questions between roles.
+Read `~/.claude/skills/nw-cross-cutting-invariants/SKILL.md` and apply `flow:findings-go-to-the-owner-directly` when exchanging findings or questions between roles.
 
 
 Select the reviewer that owns the artifact class. Give it the actual

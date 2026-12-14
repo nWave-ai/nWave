@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from nwcore.git.failure import failure_text
-from nwcore.git.git_run import GitNotRun
+from nwcore.git.git_run import GitNotRun, GitResult
 from nwcore.git.invoke import invoke
 from nwcore.ports.git_answer import GitAnswer
 from nwcore.ports.git_failed import GitFailed
@@ -80,3 +80,15 @@ def in_worktree(root: str | Path, environ: Mapping[str, str]) -> bool:
 def _marker_above(root: str | Path) -> bool:
     start = Path(root or ".").resolve()
     return any((directory / ".git").exists() for directory in (start, *start.parents))
+
+
+def head_commit_answer(repository: Path, timeout: int) -> GitResult | GitNotRun:
+    """The answer git gives for the commit HEAD names in repository, under the caller's git timeout in seconds: the raw
+    answer, so each reader keeps the way it always read a git that cannot run or runs too long (t-1142, round 5)."""
+    return invoke(
+        None,
+        ("-C", str(repository), "rev-parse", "--verify", "--quiet", "HEAD^{commit}"),
+        environment=None,
+        timeout=timeout,
+        stdin=b"",
+    )

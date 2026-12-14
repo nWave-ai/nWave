@@ -12,7 +12,10 @@ from nwcore.configuration.config_key import IGNORE, REFUSE_SECTION
 from nwcore.configuration.tiers import REPOSITORY_TIERS, SCOPE_TIER
 from nwcore.domain.configuration import common_keys
 from nwcore.domain.location.common_location_rows import COMMON_LOCATION_ROWS
-from nwcore.domain.location.document_folder import document_folder_keys
+from nwcore.domain.location.document_folder import (
+    document_container_keys,
+    document_folder_keys,
+)
 from nwdes.configuration import checks, keys
 
 
@@ -32,6 +35,7 @@ NWDES_TABLE = ConfigurationMode(
         COMMON.key(common_keys.LANES_ROOT),
         COMMON.key(common_keys.LANES_TRUNK),
         COMMON.key(common_keys.LANES_DISPOSABLE),
+        COMMON.key(common_keys.LANES_OPEN_LIMIT),
         ConfigKey(
             keys.NWDES_DIRECTORY,
             checks.directory_check,
@@ -81,5 +85,6 @@ NWDES_TABLE = ConfigurationMode(
         COMMON.key(common_keys.JEV),
         COMMON.key(common_keys.CACHE_DIRECTORY),
         *(COMMON.key(key) for key in document_folder_keys(COMMON_LOCATION_ROWS)),
+        *(COMMON.key(key) for key in document_container_keys(COMMON_LOCATION_ROWS)),
     ),
 )

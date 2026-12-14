@@ -67,7 +67,15 @@ def run_init(  # noqa: PLR0913, PLR0917 - each argument is one declared input of
         )
         if unshipped is not None:
             raise unshipped
-    schema_source = cli._schema_source(schema_path)
+    lookup = cli._plugin_flow(schema_path)
+    plugin_flow = lookup.flow
+    schema_source = (
+        plugin_flow.schema
+        if plugin_flow is not None
+        else cli._schema_source(schema_path)
+    )
+    if plugin_flow is None:
+        cli._refactor_copy_refusal(schema_source, lookup.loaded)
     cli._admit_root(Path.cwd(), "init")
     policy = read_policy(Path.cwd(), Path.home())
     directory = identity.state_under(Path.cwd())
@@ -85,6 +93,12 @@ def run_init(  # noqa: PLR0913, PLR0917 - each argument is one declared input of
         workspace,
         skills_source=Path(skills).resolve() if skills else CHECKOUT_SKILLS,
         commit=CheckoutCommit.read(),
+        plugin=(
+            None
+            if plugin_flow is None
+            else {"name": plugin_flow.plugin, "version": plugin_flow.version}
+        ),
+        pack_files=None if plugin_flow is None else plugin_flow.pack_files,
     )
     plan = init_plan(prepared.schema)
     init_how = cli._how.command(

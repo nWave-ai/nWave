@@ -998,6 +998,23 @@ def missing_flag(name):
     )
 
 
+def _report_defects(verb, flags):
+    """A slice that declares --report without --mutants refuses at record time (t-1132): every approved
+    identity needs a declared mutant that targets it, and without one the approval refuses each identity."""
+    if verb == "slice" and flags.get("report") and not flags.get("mutants"):
+        return (
+            Defect(
+                "MissingFact: --mutants",
+                "--report declares an oracle report, but no --mutants does: every approved identity of "
+                "the slice needs a declared mutant that targets it, or the approval refuses each identity "
+                "with MutantUntargeted.",
+                "Declare the mutants with --mutants PATH, a root-relative JSON list of {path, old, new, "
+                "targets} objects, or drop --report from the slice set.",
+            ),
+        )
+    return ()
+
+
 def _missing_work(slice=None):
     path = "product.slices." + slice + ".work" if slice is not None else "work"
     command = (
@@ -5957,6 +5974,7 @@ def invocation(verb, action, flags, project_root_is_directory=True):
             *_unit_defects(values),
             *(root_problems if verb != "delta" else ()),
             *(scope.defects if isinstance(scope, Refused) else ()),
+            *_report_defects(verb, flags),
         ),
     )
     return InvocationInput(

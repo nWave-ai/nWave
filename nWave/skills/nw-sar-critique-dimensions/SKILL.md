@@ -17,7 +17,7 @@ against the generated grammar, not incidental tool or file conventions. Apply
 with local verified reasons; scores never offset a blocker or turn designed
 guarantees into observed evidence.
 
-Load `nw-cross-cutting-invariants` and apply `flow:findings-go-to-the-owner-directly` when exchanging findings or questions between roles.
+Read `~/.claude/skills/nw-cross-cutting-invariants/SKILL.md` and apply `flow:findings-go-to-the-owner-directly` when exchanging findings or questions between roles.
 
 ## Dimension 1: Architectural Bias Detection
 

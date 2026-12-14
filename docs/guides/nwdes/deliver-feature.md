@@ -168,6 +168,8 @@ Run every nwdes command from the top level of the checkout. Roots default to cwd
 
    Give a fresh examiner its complete bundle inline without host observations or root context. The bundle names a public-only workspace projecting committed public documents and initially empty scratch, plus `nwdes examine read` and `nwdes examine probe`. The examiner gathers its own observations there, records each through its generated examination recording verbs before citing it, then judges every fixed expectation and closes. Never supply producer checks, diffs or review judgments. The read/probe boundaries do not confine the examiner's own plain Bash process.
 
+   When the project declares suites in `.nwave/examine.json`, the examiner runs them with `nwdes examine suite` as its user-level evidence and is told never to ask you for a parallel harness. A suite that needs a person's approval, or a variable that is not set, stops the examiner with `SuiteNeedsApproval` or `SuiteVariablesMissing`: that stop is not a verdict and counts no examination round. Ask the person; record the approval yourself with `nwdes examine approve --workspace W --suite NAME --by 'WHO: the reason'` (a host verb: the examiner's role verbs do not list it, the stop text does not print it, and it refuses a process without a terminal, so run it yourself in a terminal), set the variables in the environment the examiner's shell inherits, and tell the examiner to run the same verb again.
+
    ```sh
    nwdes prompt --role nw-user-examiner --task examine --handoff "$H"
    ```

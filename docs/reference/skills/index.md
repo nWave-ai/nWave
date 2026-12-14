@@ -670,7 +670,7 @@
 
 ## nw-tdd-methodology
 
-- [nw-tdd-methodology](nw-tdd-methodology.md) — Deep knowledge for Outside-In TDD - double-loop architecture, ATDD integration, port-to-port testing, walking skeletons, and test doubles policy
+- [nw-tdd-methodology](nw-tdd-methodology.md) — Deep knowledge for scenario-first TDD - acceptance scenarios through the public port in memory, ATDD integration, port-to-port testing, walking skeletons, and test doubles policy
 
 ## nw-tdd-methodology-paradigm
 

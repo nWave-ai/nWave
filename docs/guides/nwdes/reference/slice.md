@@ -13,7 +13,7 @@
 | `--falsifier` | Observation that disproves success; same rule as `--stimulus` |
 | `--command` | Whole ordered single-line verification command list; required on creation unless every target is a prose asset, then forbidden; omission keeps it on update; the first shlex word must resolve at write time |
 | `--report` | Optional root-relative JUnit XML report the verification command writes; forbidden when every target is a prose asset; omission keeps it on update. Given, the oracle approval runs the command in a copy of the checkout and records each identity the report names with its outcome; every accepted or indeterminate candidate close reruns it (see the review reference). The command runs with your permissions and a copy is not a sandbox. Omitted, nothing new runs |
-| `--mutants` | Optional root-relative JSON list of declared mutants, each `{path, old, new, targets}`; read only with `--report`; forbidden when every target is a prose asset; omission keeps it on update. The file is an oracle file, so it is approved with the rest. Every approved identity needs a mutant that targets it |
+| `--mutants` | Optional root-relative JSON list of declared mutants, each `{path, old, new, targets}`; read only with `--report`; forbidden when every target is a prose asset; omission keeps it on update. The file is an oracle file, so it is approved with the rest. Every approved identity needs a mutant that targets it. `slice set` refuses a path that names no file, or no readable JSON list of mutants, and names the path |
 | `--support` | Whole ordered support list; omission keeps it on update, or uses none on creation; forbidden when every target is a prose asset |
 | `--create` | Whole ordered Create-target list; omission preserves that change-kind list on update |
 | `--extend` | Whole ordered Extend-target list; omission preserves that change-kind list on update |
@@ -23,6 +23,8 @@
 | `--constraint` | Whole list of governing shared K IDs; repeatable; omission preserves membership |
 
 Returns written output paths. Own promises precede other citations. Refusals: MissingFact, OracleOnProse, PartInvalid, ConfigurationMalformed, HandoffInvalid, DanglingReference. `slice set` stores verification commands and never runs them; the only commands nwdes runs are the declared commands of a slice that declares `--report`, during its oracle approval and its accepted or indeterminate candidate close.
+
+A `--report` given without `--mutants` refuses at `slice set` with `MissingFact: --mutants`, and writes nothing: every approved identity needs a mutant that targets it, so the approval would refuse each one. An update that repeats `--report` repeats `--mutants` too. A `--mutants` path that names no file, or no readable JSON list of mutants, refuses with `MutantsMalformed` or `MissingFact` naming the path. A slice that declares neither is not enforced and is accepted as before.
 
 The product slice's `promises` are the same owned-then-cited IDs as its resulting public oracle. A new slice requires at least one owned promise (`--promise TEXT`) or existing citation (`--cites P<n>`); neither is inferred. Missing coverage refuses before publication: cite a Request promise, add a justified promise, or move an unrelated outcome to a separate `nwdes feature new`. Updates synchronize product links when oracle promises are available. Updating a historical slice without oracle promises does not retrofit its links or impose a global product-close coverage check; explicit `nwdes product close` remains strict.
 

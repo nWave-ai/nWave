@@ -16,6 +16,7 @@ from nwcore.domain.configuration.checks.folders import absolute_folder
 from nwexpress.configuration import checks
 from nwexpress.configuration.keys import (
     COMMAND_BOUND,
+    PLUGINS,
     PROSE_ROOTS,
     REQUEST_DOMAINS,
     SKILLS_DIRECTORY,
@@ -52,6 +53,7 @@ NWEXPRESS_TABLE = ConfigurationMode(
         ),
         COMMON.key(common_keys.JEV),
         COMMON.key(common_keys.LANES_TRUNK),
+        COMMON.key(common_keys.LANES_OPEN_LIMIT),
         COMMON.key(common_keys.CACHE_DIRECTORY),
         ConfigKey(
             SKILLS_DIRECTORY,
@@ -77,6 +79,12 @@ NWEXPRESS_TABLE = ConfigurationMode(
             tiers=REPOSITORY_TIERS,
             non_object_parent=ABSENT_IF_NULL,
             parent_why="Expected an object containing strategy.",
+        ),
+        ConfigKey(
+            PLUGINS,
+            checks.plugin_names,
+            None,
+            tiers=REPOSITORY_TIERS,
         ),
     ),
 )

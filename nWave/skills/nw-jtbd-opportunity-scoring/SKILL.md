@@ -161,7 +161,7 @@ Ulwick's methodology assumes large-scale surveys (100+ respondents). For small a
 
 ## Cross-References
 
-- For core JTBD theory and job map steps: load `jtbd-core` skill
-- For interview techniques to gather importance/satisfaction data: load `jtbd-interviews` skill
+- For core JTBD theory and job map steps: read `~/.claude/skills/nw-jtbd-core/SKILL.md`
+- For interview techniques to gather importance/satisfaction data: read `~/.claude/skills/nw-jtbd-interviews/SKILL.md`
 - For translating high-priority outcomes to BDD scenarios: load `jtbd-bdd-integration` skill
 - For story-level prioritization (MoSCoW, Value/Effort): load `leanux-methodology` skill

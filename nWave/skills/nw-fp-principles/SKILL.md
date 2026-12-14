@@ -143,7 +143,7 @@ independently; stock checking consumes parsed quantity, never a default substitu
 for failed parsing. Report all and only runnable failures: invalid quantity
 suppresses stock checking; invalid address alone does not. A simple pair of
 composed branches suffices when that is the whole graph. For API evidence shape,
-load `nw-type-level-design` when per-unit witnesses matter. Exact validation
+read `~/.claude/skills/nw-type-level-design/SKILL.md` when per-unit witnesses matter. Exact validation
 composition is application synthesis from Sandy Maguire, *Algebra-Driven Design*,
 Reference Material → Common Algebraic Components → Applicative Functors;
 Designing Algebras → Scavenger Hunt → Challenge Completion; *Thinking with

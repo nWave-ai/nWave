@@ -1,6 +1,6 @@
 """The judges of a declared command: the report judge and the outcome judge, each a pure function over the facts of a run.
 
-The report judge refuses, in order, a run stopped at its bound, a missing report, an unreadable report and a report with no
+The report judge refuses, in order, a run stopped at its bound, a missing report (which carries the reason the run gave for having no exit, when it gave one), an unreadable report and a report with no
 test; a command with no declared report is not judged here. The outcome judge gives the superseded verdict when the
 implementation is recorded and an expect fail run exits 0, and otherwise refuses, in order, a run stopped at its bound,
 a run that could not start, an expect pass run that exits non-zero, and an expect fail run that exits 0.
@@ -29,7 +29,9 @@ def judge_report(facts: Facts) -> CommandVerdict | None:
     state = facts.value("report_state")
     if state == ReportState.NONE:
         return CommandVerdict(
-            CommandVerdictKind.NO_REPORT, exit_code=facts.value("exit_code")
+            CommandVerdictKind.NO_REPORT,
+            exit_code=facts.value("exit_code"),
+            reason=str(facts.value("problem") or ""),
         )
     if state == ReportState.UNREADABLE:
         return CommandVerdict(

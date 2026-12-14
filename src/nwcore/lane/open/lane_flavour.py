@@ -43,6 +43,7 @@ class LaneFlavour:
     cache: Path | None
     hooks_installer: HookInstaller | None = None
     excludes_lanes: bool = False
+    open_limit: int | None = None
 
     def __post_init__(self) -> None:
         if type(self.branch_prefix) is not str or self.branch_prefix == "":

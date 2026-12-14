@@ -54,16 +54,12 @@ def special_route(cli: Cli, argv: Sequence[str]) -> Callable[[], int] | None:
 def early_rows(cli: Cli) -> Sequence[Row]:
     """The verbs that need no workspace, each run with the parsed arguments. The adapter that runs a verb prints its lines."""
     from nwexpress.infrastructure.kit_status_reader import read_kit_status
-    from nwexpress.infrastructure.request_sentences_reader import (
-        read_request_sentences,
-    )
+    from nwexpress.infrastructure.sentences_verb import run_sentences
 
     return (
         row(
             ("sentences",),
-            lambda a: _print_lines(
-                read_request_sentences(a.file, cli._how).to_values(), 0
-            ),
+            lambda a: run_sentences(cli, a),
         ),
         row(
             ("kit",),
@@ -176,6 +172,8 @@ def workspace_rows(cli: Cli, state: WorkspaceEntry) -> Sequence[Row]:
                 else str(size),
                 identity.locations,
                 cli._review_log,
+                cli._reads(),
+                cli._head(identity.repo),
             ),
         ),
     )

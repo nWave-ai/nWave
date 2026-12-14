@@ -25,6 +25,6 @@ def read_request_sentences(file: str, how: HowLine) -> RequestSentences:
             refusal_id=RefusalId.INPUT_UNREADABLE,
             what=f"{file} cannot be read as text: {error}",
             why="the sentences of a request are numbered from a text file",
-            how=how.command("sentences", "--file", "<request file>"),
+            how=f"make {file} a readable UTF-8 text file, then run {how.command('sentences', '--request', file)}",
         ) from None
     return checked_sentences(text, file, how)

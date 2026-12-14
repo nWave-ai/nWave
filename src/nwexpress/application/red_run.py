@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import shlex
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from nwcore.domain.rigor.command_bound_limit import CommandBoundLimit
 from nwcore.junit.read_report import ReadReport
@@ -39,6 +40,20 @@ from nwexpress.infrastructure.report_file import ReportFile
 from nwexpress.infrastructure.workspace import Workspace
 
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+
+def _prior(modified: str | None, started: str) -> str:
+    """What is established of a results file this RED run did not place. When its own modification time, UTC to the second, is
+    before the run's start on the same clock, that time and the start; otherwise only that the file was there when the report was placed."""
+    if modified is not None and modified < started:
+        return (
+            f"was last modified at {modified}, before this RED run started at {started}"
+        )
+    return "was there when this RED run placed its report"
+
+
 class RedRun:
     def __init__(
         self,
@@ -46,11 +61,13 @@ class RedRun:
         workspace: Workspace,
         baseline: Baseline,
         limit: CommandBoundLimit,
+        clock: Callable[[], str],
     ) -> None:
         self._runner = runner
         self._workspace = workspace
         self._baseline = baseline
         self._limit = limit
+        self._clock = clock
 
     def observe(
         self,
@@ -87,6 +104,7 @@ class RedRun:
         expected: list[str],
         timeout_s: int,
     ) -> dict[str, object]:
+        started = self._clock()
         ReportFile.remove(tree, report)
         outcome = self._runner.run(argv, tree, timeout_s=timeout_s)
         field.check_outcome(outcome, limit=self._limit)
@@ -105,8 +123,11 @@ class RedRun:
             self._workspace.directory / "output",
             f"{field.name}.report.xml",
         )
-        self._place(field, kept, root, report)
-        self._check_results(field, root, report, mapped)
+        placed = self._place(field, kept, root, report)
+        prior = (
+            None if placed else _prior(ReportFile.modified_at(root, report), started)
+        )
+        self._check_results(field, root, report, mapped, prior)
         cases = written.cases if isinstance(written, ReadReport) else ()
         value: dict[str, object] = dict(outcome.as_value(OutputLimits.SLOWEST_KEPT))
         value["tests"] = TestRun.of(cases, OutputLimits.SLOWEST_KEPT).as_value()
@@ -128,10 +149,10 @@ class RedRun:
         return value
 
     @staticmethod
-    def _place(field: Field, kept: Path, root: Path, report: str) -> None:
+    def _place(field: Field, kept: Path, root: Path, report: str) -> bool:
         """Places the kept copy of the report at the results path when nothing is there; an OS error is one refusal naming it."""
         try:
-            ReportFile.place_if_absent(kept, root, report)
+            return ReportFile.place_if_absent(kept, root, report)
         except OSError as error:
             raise Refusal(
                 refusal_id=RefusalId.WRITE_FAILED,
@@ -148,8 +169,10 @@ class RedRun:
         root: Path,
         report: str,
         mapped: tuple[TestName, ...],
+        prior: str | None,
     ) -> None:
-        """The repository results file, read after the RED run, must hold a report in which every mapped test failed."""
+        """The repository results file, read after the RED run, must hold a report in which every mapped test failed. prior says what
+        is established of a file this run did not place, and is None when this run placed the report."""
         try:
             data = ReportFile.bytes_of(root, report)
         except OSError as error:
@@ -159,7 +182,7 @@ class RedRun:
         else:
             problem = judge_results(data, mapped)
         if problem is not None:
-            raise self._results_refusal(field, report, problem, root)
+            raise self._results_refusal(field, report, problem, root, prior)
 
     @staticmethod
     def _results_refusal(
@@ -167,6 +190,7 @@ class RedRun:
         report: str,
         problem: ResultsProblem,
         root: Path,
+        prior: str | None,
     ) -> Refusal:
         target = root / DeclaredPath.parse(report).text
         how = (
@@ -182,7 +206,12 @@ class RedRun:
             what = f"'{field.name}' names the results file '{report}', which is not a readable report: {problem.cause}"
         else:
             what = f"'{field.name}' names the results file '{report}', which holds no failing mapped test: {problem.cause}"
-        if problem.kind == ResultsKind.NO_FAILURE:
+        if problem.kind == ResultsKind.NO_FAILURE and prior is not None:
+            why = (
+                "a RED report with no failing mapped test is not a RED, and the commit must carry the report that shows each mapped "
+                f"test failed; the file already at that path {prior}, so this run did not write it, and it is judged instead of this run's report"
+            )
+        elif problem.kind == ResultsKind.NO_FAILURE:
             why = "a RED report with no failing mapped test is not a RED, and the commit must carry the report that shows each mapped test failed"
         else:
             why = "the RED run wrote its report on the pre-feature tree, not in the repository, so the results file is the only copy the commit carries of the proof that the mapped tests failed; a file that is not that report proves nothing"
@@ -205,7 +234,7 @@ class RedRun:
     ) -> Refusal:
         names = ", ".join(verdict.names)
         if verdict.kind == RedKind.NO_REPORT:
-            return field.no_report(report, where, exit_code, copied=True)
+            return field.no_report(report, where.resolve(), exit_code, copied=True)
         if verdict.kind == RedKind.UNREADABLE:
             return Refusal(
                 refusal_id=RefusalId.CHECK_FAILED,

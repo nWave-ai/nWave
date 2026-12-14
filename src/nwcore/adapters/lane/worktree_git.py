@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from nwcore.adapters.lane.git_call import call_git
+from nwcore.adapters.lane.lane_listing import branch_names, read_worktree_facts
 from nwcore.adapters.lane.resolved_location import resolve_location
 from nwcore.domain.arguments.checks import (
     exact,
@@ -21,6 +22,7 @@ from nwcore.domain.arguments.checks import (
 )
 from nwcore.domain.arguments.path_check import exact_path
 from nwcore.domain.lane.branch import DeliveryBranch
+from nwcore.domain.lane.branch_fact import BranchFact
 from nwcore.domain.lane.git_hooks_error import GitHooksError
 from nwcore.domain.lane.git_output import (
     commit_words,
@@ -29,6 +31,7 @@ from nwcore.domain.lane.git_output import (
     status_paths,
     unintegrated_shas,
 )
+from nwcore.result.outcome import Refused
 
 
 if TYPE_CHECKING:
@@ -169,6 +172,37 @@ def worktree_listing(main: Path) -> str:
     root = exact_path(main, "worktree_listing", "main")
     completed = _git(root, "worktree", "list", "--porcelain", "-z")
     return completed.stdout.decode("utf-8")
+
+
+@refused_by_value
+def counted_lane_facts(top: Path, trunk: str):
+    """The facts the open limit counts lanes from: the worktree facts and the branch facts, read from three git listings
+    (the worktrees, the local branch refs, and the local branch refs the trunk does not contain). With no trunk declared the
+    merge status is taken against HEAD of the main checkout, the base an open without a declared trunk starts from. Exactly
+    three processes; the parsing of their text is the adapter's, so the domain receives neutral facts only."""
+    root = exact_path(top, "counted_lane_facts", "top")
+    name = exact_text(trunk, "counted_lane_facts", "trunk")
+    merged_into = f"refs/heads/{name}" if name else "HEAD"
+    worktrees = _git(root, "worktree", "list", "--porcelain", "-z").stdout.decode(
+        "utf-8"
+    )
+    branches = _git(root, "for-each-ref", "--format=%(refname)", "refs/heads")
+    unmerged = _git(
+        root,
+        "for-each-ref",
+        "--format=%(refname)",
+        f"--no-merged={merged_into}",
+        "refs/heads",
+    ).stdout.decode("utf-8")
+    held = frozenset(branch_names(unmerged))
+    branch_facts = tuple(
+        BranchFact(name=branch, holds=branch in held)
+        for branch in branch_names(branches.stdout.decode("utf-8"))
+    )
+    facts = read_worktree_facts(worktrees, tuple(sorted(held)))
+    if isinstance(facts, Refused):
+        raise GitHooksError(facts.defects[0].what)
+    return facts, branch_facts
 
 
 @refused_by_value

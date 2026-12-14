@@ -156,7 +156,9 @@ def _run_legacy_prompt(
         skill=PackagePaths.jev_skill(),
         pauses=schema.has_pauses,
         review_rows=review_questions.prompt_rows(
-            None if size is None else str(size), workspace.schema_path.read_bytes()
+            None if size is None else str(size),
+            workspace.schema_path.read_bytes(),
+            catalogue=cli._pack_catalogue(workspace),
         ),
     )
     # Every refusal that can happen has happened: only now the workspace is written.

@@ -18,7 +18,7 @@ Commit deliberately through the host's existing lifecycle, then compose before w
 
 | Action | Additional options | Result |
 |---|---|---|
-| `lane open` | None | Opens a worktree at trunk or reports the existing lane |
+| `lane open` | `--authorized-by TEXT`, the human's words; required at or above `lanes.open_limit` (default 4) counted lanes | Opens a worktree at trunk or reports the existing lane; at the limit without words the open is refused and lists the counted lanes |
 | `lane compose` | None | Merges trunk into the lane; prints EXPECTED and CANDIDATE full commit IDs |
 | `lane rekey` | `--key` ADR key added by this lane | Renumbers an ADR using a number free on both sides |
 | `lane integrate` | `--expected` and `--candidate` full IDs printed by compose | Fast-forwards trunk, deletes declared disposable files and removes the lane without force |
@@ -27,7 +27,7 @@ Common refusals: MissingFact, PartInvalid, ConfigurationMalformed, LaneOutsidePr
 
 | Action | Additional refusals |
 |---|---|
-| open | LaneOccupied |
+| open | LaneOccupied, OpenLimitReached |
 | compose | LaneUncommitted, AdrKeyTaken, MergeConflict, AdrKeyClash |
 | rekey | InconsistentFacts, AdrKeyClash, AdrForeignLayout, FeatureUnknown, HandoffInvalid, DestinationInvalid, AssetMissing, AssetUnreadable |
 | integrate | NotOnTrunk, TrunkDirty, TrunkMoved, NotFastForward, LaneNotMerged, LaneUncommitted, LaneFileUndeclared |

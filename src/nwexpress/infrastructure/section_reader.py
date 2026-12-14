@@ -17,6 +17,7 @@ FLAGS = {
     "deliver": "--deliver",
     "decisions": "--decisions",
     "acceptance": "--acceptance",
+    "test_changes": "--test-changes",
 }
 
 

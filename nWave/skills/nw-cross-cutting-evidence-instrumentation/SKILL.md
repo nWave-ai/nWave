@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # Evidence and Instrumentation
 
-**Composition:** Load with `nw-cross-cutting-invariants`; no forced sequence; return to its routing table for other concerns.
+**Composition:** Read `~/.claude/skills/nw-cross-cutting-invariants/SKILL.md` alongside it; no forced sequence; return to its routing table for other concerns.
 
 ## `claim:falsify-before-asserting` — the cheapest check precedes the conclusion (STANDING)
 

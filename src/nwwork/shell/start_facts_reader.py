@@ -7,6 +7,8 @@ None and the decision does not run that check.
 
 from pathlib import Path
 
+from nwcore.adapters.lane import worktree_git
+from nwcore.domain.lane.git_hooks_error import GitHooksError
 from nwcore.result.outcome import Built, Refused
 from nwwork.domain.configuration import Configuration
 from nwwork.domain.feature_id import feature_id
@@ -27,6 +29,15 @@ def _location(
             located = lane_location(config, item)
             return located.value if isinstance(located, Built) else None
     return None
+
+
+def _counted_listings(root: Path, trunk: str):
+    """The worktree and branch facts the open limit counts lanes from, or None when git could not list them (the start then
+    refuses, naming the listing it could not read)."""
+    try:
+        return worktree_git.counted_lane_facts(root, trunk)
+    except GitHooksError:
+        return None
 
 
 def read_start_facts(
@@ -59,5 +70,6 @@ def read_start_facts(
             lane_path_free=lane_path_free,
             branch_free=branch_free,
             trunk_tip=tip.value,
+            counted=_counted_listings(root, config.trunk),
         )
     )

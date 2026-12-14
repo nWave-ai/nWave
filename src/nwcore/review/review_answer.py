@@ -29,3 +29,4 @@ class ReviewAnswer:
     remediation: str | None = None
     stage: AnswerStage | None = None
     mechanical: AnswerMechanical | None = None
+    kind: str | None = None

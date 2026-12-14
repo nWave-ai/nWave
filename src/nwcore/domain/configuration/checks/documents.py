@@ -1,4 +1,4 @@
-"""The checks of the documents keys: the readable brief object, the flag that keeps the HTML pages, the documents root and the protected folders."""
+"""The checks of the documents keys: the readable brief object, the flag that keeps the HTML pages, the documents root, the container folder of a kind and the protected folders."""
 
 from nwcore.domain.configuration.checks.directories import (
     NOT_REPOSITORY_RELATIVE,
@@ -51,6 +51,24 @@ def document_root(value: object, _limit: object = None):
             "DestinationInvalid",
             "The documents root must stay inside the repository: no absolute path, no .. segment, no line break.",
             "Set {key} in {source} to a repository-relative folder such as docs/nwave, with no .. segment.",
+        )
+    return Built(value)
+
+
+def container_folder(value: object, _limit: object = None):
+    """The container folder of one kind: a folder name placed under the documents root, never an escaping one."""
+    reason = directory_reason(value)
+    if reason == NOT_TEXT:
+        return refuse(
+            "ConfigurationMalformed",
+            "Expected a folder name string for the container of the document kind.",
+            "Set {key} to a folder name such as studies in {source}, or remove it to keep the kind folder.",
+        )
+    if reason == NOT_REPOSITORY_RELATIVE:
+        return refuse(
+            "DestinationInvalid",
+            "The container must stay inside the documents root: no absolute path, no .. segment, no line break.",
+            "Set {key} in {source} to a folder name such as studies, with no .. segment.",
         )
     return Built(value)
 

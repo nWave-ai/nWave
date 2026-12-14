@@ -44,9 +44,12 @@ def answer_options(row: QuestionRow, word: QuestionAnswer) -> tuple[str, ...]:
 
 
 def answer_command_words(
-    row: QuestionRow, candidate: str, word: QuestionAnswer
+    row: QuestionRow,
+    candidate: str,
+    word: QuestionAnswer,
+    no_options: tuple[str, ...] = (),
 ) -> tuple[str, ...]:
-    """The words after the tool name of the command that records `word` for `row` on `candidate`."""
+    """The words after the tool name of the command that records `word` for `row` on `candidate`; a no also takes `no_options`."""
     return (
         "review",
         "answer",
@@ -60,6 +63,7 @@ def answer_command_words(
         "--locator",
         LOCATOR,
         *answer_options(row, word),
+        *(no_options if word is QuestionAnswer.NO else ()),
     )
 
 
@@ -67,10 +71,11 @@ def answer_command_lines(
     rows: tuple[QuestionRow, ...],
     candidate: str,
     render: Callable[[tuple[str, ...]], str],
+    no_options: tuple[str, ...] = (),
 ) -> tuple[str, ...]:
     """One yes line and one no line per row, then the one not-judged line; `render` joins the words with the tool prefix."""
     lines = [
-        f"{row.id} {word.value}: {render(answer_command_words(row, candidate, word))}"
+        f"{row.id} {word.value}: {render(answer_command_words(row, candidate, word, no_options))}"
         for row in rows
         for word in (QuestionAnswer.YES, QuestionAnswer.NO)
     ]

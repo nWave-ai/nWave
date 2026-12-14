@@ -88,6 +88,15 @@ or a high case count is not evidence that the test design is appropriate.
 - Question the scope before accepting a timeout or case-count increase; a
   property timeout does not cancel the running work and shrinking needs
   further runs, so both only add cost.
+- A normal oracle that enters through anything but a declared public port is a finding: it imports a private function,
+  replaces an internal with a monkeypatch, reads the source text of the product, or pins a file name, a folder or a wording
+  that the user does not see. Two exceptions are not findings when they state their reason: a unit test with a written
+  reason, and an architecture fitness function that guards one costly property. The static proof names the written rule it
+  breaks (the normal test is a scenario through a public port) and the line that shows it. Equal assertions through the public port are the remedy, not a fake.
+- Check the candidate against the existing scenarios and the step catalog: a scenario that an existing test already
+  covers, written again, is a finding. A proposed removal must name the obligation it protected, the scenario that now
+  protects it and the falsification that shows that scenario fails when the behaviour breaks. Equal line coverage is a
+  list of candidates, not proof of redundancy; assertions or a subprocess can tell behaviours apart.
 
 ## Review findings
 

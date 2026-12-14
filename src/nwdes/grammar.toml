@@ -14,6 +14,7 @@ feature = { flag = "--feature", meaning = "feature identity; omitted selects --e
 lane_repo_root = { flag = "--repo-root", meaning = "main project worktree root; omitted defaults to the main worktree of the invocation directory's repository, including from a lane or subdirectory; repository lane settings are read from ROOT/.nwave/config.json, for example {\"lanes\": {\"trunk\": \"main\"}} when main is the intended existing trunk; preserve other settings" }
 lane_feature = { flag = "--feature", meaning = "feature identity naming <lanes.root>/F (default lanes/F) and lane/F" }
 lane_min_free_gib = { flag = "--min-free-gib", meaning = "the free space the lane folder volume keeps, in whole GiB; overrides storage.min_free_gib from every configuration tier for this command only; omitted, the configured or default threshold applies" }
+lane_authorized_by = { flag = "--authorized-by", meaning = "the human's words that authorize one more lane while lanes.open_limit lanes are already open; required words, not blank, with TEXT; repeated opens keep no words" }
 slice = { flag = "--slice", meaning = "slice identity" }
 handoff = { flag = "--handoff", meaning = "input handoff file" }
 root_context = { flag = "--root-context", meaning = "extra recommendations and context from the orchestrating LLM, printed verbatim, never interpreted" }
@@ -84,9 +85,50 @@ arguments = [
 refusals = [
   ["ProbeRefused", "command is not declared or an argument escapes the workspace; exit 2"],
   ["WorkspaceContaminated", "workspace differs from its committed public projection; exit 2"],
+  ["ProbeTimedOut", "the command was still running at its timeout and was ended; a server must be started by the suite itself; exit 2"],
   ["InputUnreadable", "git or the interpreter cannot run; exit 1"],
 ]
 example = "nwdes examine probe --workspace W -- nwdes --help"
+
+
+[[examination]]
+verb = "examine"
+action = "suite"
+reads = ["examine.level"]
+help = "Run a suite the project declares in .nwave/examine.json from the repository root; its output is evidence kept in the workspace scratch folder. It stops, and the examiner asks the person through the host, when the suite needs an approval that is not recorded or a variable it is forwarded is not set; the stop counts no examination round."
+arguments = [
+  { flag = "--workspace", meaning = "required public examination workspace emitted by the examine prompt" },
+  { flag = "NAME", meaning = "the name of a declared suite" },
+]
+refusals = [
+  ["SuiteRefused", "the suite is not declared; exit 2"],
+  ["SuiteNeedsApproval", "a person must approve the suite and no approval is recorded for this workspace; stop and ask the person through the host; exit 2"],
+  ["SuiteVariablesMissing", "a variable the suite is forwarded is not set in the caller's environment; only names are shown; stop and ask the person through the host; exit 2"],
+  ["SuiteTimedOut", "the suite was still running at its timeout and was ended; a server must be started by the suite itself; exit 2"],
+  ["WorkspaceContaminated", "workspace differs from its committed public projection; exit 2"],
+  ["InputUnreadable", "git cannot read the candidate, or the suite's program cannot start; exit 1"],
+]
+example = "nwdes examine suite --workspace W e2e"
+
+
+[[examination]]
+verb = "examine"
+action = "approve"
+reads = ["examine.level"]
+help = "Host verb, never the examiner's, and it needs a terminal: record a person's approval of one suite for one examination workspace. The person's own words are kept with the digest of the suite definition approved, so a changed definition needs a new approval."
+arguments = [
+  { flag = "--workspace", meaning = "required public examination workspace emitted by the examine prompt" },
+  { flag = "--suite", meaning = "the name of a declared suite that carries an approval text" },
+  { flag = "--by", meaning = "the person's word as one non-empty text naming who approved and why" },
+]
+refusals = [
+  ["SuiteRefused", "the suite is not declared, or it needs no approval; exit 2"],
+  ["SuiteApprovalRefused", "the command was not started from a terminal, so no person is at the keyboard; exit 2"],
+  ["PartInvalid", "the person's word is empty; exit 2"],
+  ["WorkspaceContaminated", "workspace differs from its committed public projection; exit 2"],
+  ["InputUnreadable", "git cannot read the candidate, or no record names the workspace; exit 1"],
+]
+example = "nwdes examine approve --workspace W --suite e2e --by 'Ale: staging funds only'"
 
 
 [[examination]]
@@ -229,7 +271,7 @@ example = "nwdes document --feature search --product"
 [[command]]
 verb = "document"
 action = "write"
-reads = ["documents.root", "nwdes.directory", "nwdes.feature.directory", "nwdes.epic.directory", "nwdes.project.directory", "adr.directory", "documents.html"]
+reads = ["documents.root", "documents.protected", "nwdes.directory", "nwdes.feature.directory", "nwdes.epic.directory", "nwdes.project.directory", "adr.directory", "documents.html"]
 help = "Write one produced document of a kind at the place its kind resolves to, and print that place as WROTE or UNCHANGED. The body comes from --body-file or from standard input."
 arguments = [
   "@root_arguments",
@@ -247,7 +289,7 @@ example = "nwdes document write --kind research --name pricing-2026.md --body-fi
 [[command]]
 verb = "document"
 action = "read"
-reads = ["documents.root", "nwdes.directory", "nwdes.feature.directory", "nwdes.epic.directory", "nwdes.project.directory", "adr.directory", "documents.html"]
+reads = ["documents.root", "documents.protected", "nwdes.directory", "nwdes.feature.directory", "nwdes.epic.directory", "nwdes.project.directory", "adr.directory", "documents.html"]
 help = "Print the bytes of one produced document, read from the place its kind resolves to."
 arguments = [
   "@root_arguments",
@@ -260,6 +302,23 @@ refusals = [
   ["DocumentRefused", "the kind, the name or the scope is refused, or no document of that kind and name is written"],
 ]
 example = "nwdes document read --kind research --name pricing-2026.md"
+
+[[command]]
+verb = "document"
+action = "locate"
+reads = ["documents.root", "documents.protected", "nwdes.directory", "nwdes.feature.directory", "nwdes.epic.directory", "nwdes.project.directory", "adr.directory", "documents.html"]
+help = "Print the folder one document kind resolves to in this repository, reading and writing no document; a role uses it to find where a kind lives before it reads or writes."
+arguments = [
+  "@root_arguments",
+  { flag = "--epic", meaning = "the epic a document of kind epic belongs to; required for that kind and refused for every other kind" },
+  { flag = "--kind", meaning = "the document kind; the kinds are the rows of the location table, and an unknown kind is refused" },
+]
+refusals = [
+  "@root_refusals",
+  ["PartInvalid", "the kind is not one the location table declares, or the scope the kind needs is not named"],
+  ["MissingFact", "the feature or epic identity a scoped kind needs is absent"],
+]
+example = "nwdes document locate --kind research"
 
 
 [[command]]
@@ -333,25 +392,26 @@ example = "nwdes packet --kind review --handoff feature.handoff.json --diff cand
 [[command]]
 verb = "lane"
 action = "open"
-reads = ["documents.root", "lanes.root", "lanes.trunk", "lanes.disposable", "adr.directory"]
-help = "Open a feature worktree at trunk under lanes.root (default lanes), or report its existing lane; then print the live lanes. Refuses when the volume has less free space than storage.min_free_gib, or than --min-free-gib when that flag is given. For a swarm, open one lane per feature; each lane is driven by one orchestrator and the root alone writes the trunk (skill nw-swarm)."
+reads = ["documents.root", "lanes.root", "lanes.trunk", "lanes.disposable", "lanes.open_limit", "adr.directory"]
+help = "Open a feature worktree at trunk under lanes.root (default lanes), or report its existing lane; then print the live lanes. Refuses when the volume has less free space than storage.min_free_gib, or than --min-free-gib when that flag is given. At or above lanes.open_limit lanes (default 4) that are open, the open is refused and lists the counted lanes, which are the linked worktrees besides the main checkout and the local branches without a worktree besides the trunk; finish the open work first, or repeat the open with --authorized-by TEXT. For a swarm, open one lane per feature; each lane is driven by one orchestrator and the root alone writes the trunk (skill nw-swarm)."
 arguments = [
   "@lane_arguments",
   "@lane_min_free_gib",
+  "@lane_authorized_by",
 ]
 refusals = [
   "@lane_refusals",
+  ["OpenLimitReached", "the counted lanes reach lanes.open_limit and no --authorized-by words were given; the refusal lists each counted lane"],
   ["LaneOccupied", "the lane path or branch belongs to something else"],
   ["StorageSpaceLow", "the volume holds less free space than the configured minimum; free space or lower storage.min_free_gib"],
   ["StorageRamBacked", "the lane folder would be on a file system that holds no lasting bytes"],
 ]
 example = "nwdes lane open --feature search"
 
-
 [[command]]
 verb = "lane"
 action = "compose"
-reads = ["documents.root", "lanes.root", "lanes.trunk", "lanes.disposable", "adr.directory"]
+reads = ["documents.root", "lanes.root", "lanes.trunk", "lanes.disposable", "lanes.open_limit", "adr.directory"]
 help = "Merge trunk into the lane and print EXPECTED and CANDIDATE commits."
 arguments = [
   "@lane_arguments",
@@ -369,7 +429,7 @@ example = "nwdes lane compose --feature search"
 [[command]]
 verb = "lane"
 action = "rekey"
-reads = ["documents.root", "lanes.root", "lanes.trunk", "lanes.disposable", "adr.directory", "nwdes.directory", "nwdes.feature.directory", "nwdes.epic.directory", "nwdes.project.directory", "documents.html"]
+reads = ["documents.root", "lanes.root", "lanes.trunk", "lanes.disposable", "lanes.open_limit", "adr.directory", "nwdes.directory", "nwdes.feature.directory", "nwdes.epic.directory", "nwdes.project.directory", "documents.html"]
 help = "Renumber a lane-added ADR using a number free on both sides."
 arguments = [
   "@lane_arguments",
@@ -392,7 +452,7 @@ example = "nwdes lane rekey --feature search --key NWD-001"
 [[command]]
 verb = "lane"
 action = "integrate"
-reads = ["documents.root", "lanes.root", "lanes.trunk", "lanes.disposable", "adr.directory", "cache.directory"]
+reads = ["documents.root", "lanes.root", "lanes.trunk", "lanes.disposable", "lanes.open_limit", "adr.directory", "cache.directory"]
 help = "Fast-forward trunk to CANDIDATE, then delete rebuildable and declared disposable files and remove the lane worktree and branch without force; one pass refuses every problem and changes nothing; rerun the same command after a failure."
 arguments = [
   "@lane_arguments",

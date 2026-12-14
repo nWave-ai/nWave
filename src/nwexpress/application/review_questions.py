@@ -10,6 +10,7 @@ The examine list is not printed here: its wiring is a later slice.
 
 from __future__ import annotations
 
+import tomllib
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
@@ -17,13 +18,18 @@ from nwcore.domain.lane.git_diff_error import GitDiffError
 from nwcore.result.outcome import Refused
 from nwcore.review.delta_paths import touches_production
 from nwcore.review.question_answerer import QuestionAnswerer
+from nwcore.review.question_catalog import QuestionCatalog
 from nwcore.review.question_list import QuestionList
 from nwcore.review.question_size import QuestionSize
 from nwcore.review.questions_data import DOCUMENT
-from nwcore.review.read_questions import read_questions
+from nwcore.review.read_questions import read_question_rows, read_questions
 from nwcore.review.render_questions import render_questions
 from nwcore.review.review_subject_lists import SUBJECT_LISTS
 from nwexpress.domain.length_floors import LengthFloors
+from nwexpress.domain.plugin_check.plugin_files import is_rows_name
+from nwexpress.domain.plugin_check.shown_name import shown_defect, shown_name
+from nwexpress.domain.refusal import Refusal
+from nwexpress.domain.refusal_id import RefusalId
 from nwexpress.infrastructure.baseline_store import BaselineStore, change_of
 
 
@@ -67,17 +73,39 @@ def lists_of_workspace(workspace: Workspace) -> tuple[QuestionList, ...]:
     return lists_for_schema(workspace.schema_path.read_bytes())
 
 
-def production_of(workspace: Workspace) -> bool | None:
-    """Whether the change from the baseline to the working tree holds a production file, uncommitted and untracked files
-    included, as the candidate identity covers them. None when the change cannot be read: then every row is asked."""
+def names_of(workspace: Workspace) -> frozenset[str] | None:
+    """The paths the change from the baseline to the working tree holds, uncommitted and untracked files included, as the
+    candidate identity covers them. None when the change cannot be read. The packet reads it once and passes it on, so the
+    production and changed questions share one git read (t-1142, round 5)."""
     baseline = BaselineStore(workspace).read()
     if not baseline.is_available:
         return None
     try:
-        names = change_of(baseline, working=True).names()
+        return change_of(baseline, working=True).names()
     except GitDiffError:
         return None
-    return touches_production(names)
+
+
+def production_from(names: frozenset[str] | None) -> bool | None:
+    """Whether the change holds a production file, from names_of. None when the change cannot be read: then every row is asked."""
+    return None if names is None else touches_production(names)
+
+
+def changed_from(names: frozenset[str] | None) -> tuple[str, ...] | None:
+    """The paths of the change, sorted, from names_of. None when the change cannot be read, so no test change is judged as none."""
+    return None if names is None else tuple(sorted(names))
+
+
+def production_of(workspace: Workspace) -> bool | None:
+    """Whether the change from the baseline to the working tree holds a production file, uncommitted and untracked files
+    included, as the candidate identity covers them. None when the change cannot be read: then every row is asked."""
+    return production_from(names_of(workspace))
+
+
+def changed_of(workspace: Workspace) -> tuple[str, ...] | None:
+    """The paths the change from the baseline to the working tree holds, uncommitted and untracked files included, as
+    the candidate identity covers them. None when the change cannot be read, so no test change is judged as none."""
+    return changed_from(names_of(workspace))
 
 
 def question_block(
@@ -103,6 +131,7 @@ def asked_rows(
     answerer: QuestionAnswerer = QuestionAnswerer.REVIEWER,
     *,
     production: bool | None,
+    catalogue: QuestionCatalog | None = None,
 ) -> tuple:
     """The rows of the answerer that the packet prints for the size, the lists and the change, in print order: the ones a
     verdict needs answered. The reviewer's rows by default; the self-review asks the author's rows (ADR-CORE-004 A5). A row
@@ -114,7 +143,7 @@ def asked_rows(
     return tuple(
         row
         for name in lists
-        for row in _CATALOG.rows_of(name)
+        for row in (_CATALOG if catalogue is None else catalogue).rows_of(name)
         if chosen in row.sizes
         and row.answerer is answerer
         and row.applies_to(production)
@@ -128,7 +157,54 @@ PROMPT_CAVEAT = (
 )
 
 
-def prompt_rows(size: str | None, content: bytes) -> str | None:
+def copy_catalogue(files: dict[str, bytes]) -> QuestionCatalog | None:
+    """The question catalogue of a plugin run's pack copy: every rows file of the copy (a name ending in -rows.toml), read by the
+    rows reader in name order. None for a copy with no rows file, so the built-in catalogue is used. A rows file that does not
+    decode or does not read is refused with the reader's defects."""
+    names = sorted(name for name in files if is_rows_name(name))
+    if not names:
+        return None
+    rows: list = []
+    for name in names:
+        try:
+            document = tomllib.loads(files[name].decode("utf-8"))
+        except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+            raise Refusal(
+                refusal_id=RefusalId.CONFIGURATION_MALFORMED,
+                what=f"the rows file {shown_name(name)} of the run's pack copy does not decode: {shown_name(str(error))}",
+                why="the review rows a run prints come from that copy",
+                how="restore the copy's bytes so that the rows file is valid TOML",
+            ) from None
+        read = read_question_rows(document)
+        if isinstance(read, Refused):
+            shown = [shown_defect(defect) for defect in read.defects]
+            raise Refusal(
+                refusal_id=RefusalId.CONFIGURATION_MALFORMED,
+                what=f"the rows file {shown_name(name)} of the run's pack copy is refused: "
+                + "; ".join(defect.what for defect in shown),
+                why="the review rows a run prints come from that copy",
+                how="restore the copy's bytes so that every row of the rows file reads",
+            )
+        rows.extend(read.value)
+    return QuestionCatalog(tuple(rows), (), (), ())
+
+
+def _shown_row(row, catalogue: QuestionCatalog | None) -> str:
+    """The id of a prompt row: a plugin run's row id is text read from a plugin file, so it goes through shown_name; a base row
+    is the built-in catalogue's, printed as it is."""
+    return row.id if catalogue is None else shown_name(row.id)
+
+
+def _shown_text(row, catalogue: QuestionCatalog | None) -> str:
+    """The question text of a prompt row, shown as _shown_row shows the id."""
+    return row.text if catalogue is None else shown_name(row.text)
+
+
+def prompt_rows(
+    size: str | None,
+    content: bytes,
+    catalogue: QuestionCatalog | None = None,
+) -> str | None:
     """The review rows the executor prompt prints for a delivery whose schema has a short review list (fix or refactor): a
     heading, then one line per row with its id and question text, the rows asked for the size by the same selection the
     packet uses. None for a schema with the long packet list, which prints no rows. The prompt is written before any change
@@ -139,7 +215,9 @@ def prompt_rows(size: str | None, content: bytes) -> str | None:
         return None
     if size is None:
         return f"\n{PROMPT_HEADING}\n{NOT_RECORDED}\n"
-    rows = asked_rows(size, SUBJECT_LISTS[subject], production=None)
+    rows = asked_rows(
+        size, SUBJECT_LISTS[subject], production=None, catalogue=catalogue
+    )
     caveat = (
         f"{PROMPT_CAVEAT}\n" if any(row.applies is not None for row in rows) else ""
     )
@@ -149,6 +227,9 @@ def prompt_rows(size: str | None, content: bytes) -> str | None:
             PROMPT_HEADING,
             "\n",
             caveat,
-            *(f"{row.id} {row.text}\n" for row in rows),
+            *(
+                f"{_shown_row(row, catalogue)} {_shown_text(row, catalogue)}\n"
+                for row in rows
+            ),
         ]
     )

@@ -377,7 +377,9 @@ def _get_version() -> str:
     over the adjacent dev-checkout ``pyproject.toml``; ambiguous, missing, or
     malformed identity raises ``VersionResolutionError`` (WHAT/WHY/HOW)
     instead of a ``"0.0.0"`` sentinel. Called only at the point of use, never
-    at import time.
+    at import time. Each call reads the installed metadata and the source
+    pyproject again; an install run resolves once and passes that value on
+    (``_run_install``), so a later run in the same process never reuses it.
     """
     return resolve_product_version(_project_root).version
 
@@ -488,6 +490,10 @@ def _install_omp_hooks_extension(context) -> "PluginResult":
     """
     import subprocess
 
+    from scripts.install.cold_start_limits import (
+        COLD_START_PROBE_TIMEOUT_SECONDS,
+        cold_start_timeout_text,
+    )
     from scripts.shared.install_paths import (
         hook_interpreter_warning,
         omp_extensions_dir,
@@ -503,22 +509,26 @@ def _install_omp_hooks_extension(context) -> "PluginResult":
 
     require_default_profile()
     try:
+        spawn = resolve_python_command_for_spawn()
         probe_result = subprocess.run(
             [
-                resolve_python_command_for_spawn(),
+                spawn,
                 "-c",
                 f"import sys; assert sys.version_info >= {PYTHON_FLOOR}; print(sys.executable)",
             ],
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
-            timeout=10,
+            timeout=COLD_START_PROBE_TIMEOUT_SECONDS,
             check=True,
         )
         python = probe_result.stdout.strip()
         warning = hook_interpreter_warning(resolve_python_path_for_shell())
         if warning is not None:
             context.logger.warn_once(warning)
+    except subprocess.TimeoutExpired:
+        message = cold_start_timeout_text(f"the Python interpreter probe `{spawn}`")
+        return PluginResult(False, name, message, errors=[message])
     except (OSError, subprocess.SubprocessError) as error:
         message = (
             f"WHAT: Python >={PYTHON_FLOOR_TEXT} could not be resolved for the OMP hooks extension. "
@@ -561,15 +571,21 @@ def _install_omp_hooks_extension(context) -> "PluginResult":
         return PluginResult(True, name, message, installed_files=[])
     if not context.dry_run:
         if runtime and Path(runtime) not in sys.path:
-            probe = subprocess.run(
-                [python, "-c", "import nwave_ai.hooks"],
-                env={**os.environ, "PYTHONPATH": runtime},
-                cwd=Path.home(),
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                text=True,
-                timeout=15,
-            )
+            try:
+                probe = subprocess.run(
+                    [python, "-c", "import nwave_ai.hooks"],
+                    env={**os.environ, "PYTHONPATH": runtime},
+                    cwd=Path.home(),
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    timeout=COLD_START_PROBE_TIMEOUT_SECONDS,
+                )
+            except subprocess.TimeoutExpired:
+                message = cold_start_timeout_text(
+                    f"the nwave_ai.hooks import probe `{python}`"
+                )
+                return PluginResult(False, name, message, errors=[message])
             if probe.returncode:
                 message = (
                     f"WHAT: nwave_ai.hooks import failed with PYTHONPATH={runtime}. "
@@ -2404,7 +2420,7 @@ def _force_utf8_console() -> None:
                 pass
 
 
-def print_logo(logger: Logger | None = None) -> None:
+def print_logo(logger: Logger | None = None, version: str | None = None) -> None:
     """Print the nWave ASCII art logo with version and taglines.
 
     Uses Rich markup via logger when available, ANSI fallback otherwise.
@@ -2419,15 +2435,18 @@ def print_logo(logger: Logger | None = None) -> None:
     out("")
     for line in _LOGO_ART[:-1]:
         out(wrap(line))
-    out(f"{wrap(_LOGO_ART[-1])}  \U0001f30a \U0001f30a \U0001f30a  v{_get_version()}")
+    shown = _get_version() if version is None else version
+    out(f"{wrap(_LOGO_ART[-1])}  \U0001f30a \U0001f30a \U0001f30a  v{shown}")
     out("")
     for tagline in _TAGLINES:
         out(tagline)
 
 
-def show_title_panel(logger: Logger, dry_run: bool = False) -> None:
+def show_title_panel(
+    logger: Logger, dry_run: bool = False, version: str | None = None
+) -> None:
     """Display styled title panel when installer starts."""
-    print_logo(logger)
+    print_logo(logger, version)
 
     if dry_run:
         logger.print_styled(" 🚨 \\[DRY RUN]")
@@ -2490,11 +2509,13 @@ def show_installation_summary(
     logger: Logger,
     target_dir: Path | None = None,
     target_platforms: set[str] | None = None,
+    version: str | None = None,
 ) -> None:
     """Display installation summary panel at end of successful install."""
     codex_only = target_platforms == {"codex"}
     logger.info("")
-    logger.summary(f"  🎉 nWave v{_get_version()} installed and healthy!")
+    shown = _get_version() if version is None else version
+    logger.summary(f"  🎉 nWave v{shown} installed and healthy!")
     if target_dir is not None and (
         target_platforms is None or target_platforms == {"claude_code"}
     ):
@@ -2806,8 +2827,9 @@ def _run_install(args: argparse.Namespace, installer: "NWaveInstaller") -> int:
     release the lock on the way out, including on an exception or a Ctrl-C.
     ``main()`` keeps only argument parsing and the no-write refusal paths.
     """
-    # Show title panel at startup
-    show_title_panel(installer.logger, dry_run=args.dry_run)
+    # One resolution per install run: the banner and the completion summary of this run show it (t-1142).
+    version = _get_version()
+    show_title_panel(installer.logger, dry_run=args.dry_run, version=version)
 
     # Run preflight checks BEFORE any build or installation actions
     preflight = PreflightChecker()
@@ -2980,6 +3002,7 @@ def _run_install(args: argparse.Namespace, installer: "NWaveInstaller") -> int:
             installer.logger,
             installer.claude_config_dir,
             target_platforms=installer.effective_target_platforms,
+            version=version,
         )
 
         return 0

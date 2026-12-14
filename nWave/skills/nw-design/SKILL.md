@@ -14,7 +14,7 @@ Use `nw-human-collaboration` for interactive refinement with the human.
 Honor an already selected final-review or full-delegation mode; the LLM
 manages the dialogue and progression.
 
-Load `nw-cross-cutting-invariants` and apply `flow:findings-go-to-the-owner-directly` when exchanging findings or questions between roles.
+Read `~/.claude/skills/nw-cross-cutting-invariants/SKILL.md` and apply `flow:findings-go-to-the-owner-directly` when exchanging findings or questions between roles.
 
 
 ## Authority

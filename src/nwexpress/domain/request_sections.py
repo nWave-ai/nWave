@@ -22,6 +22,7 @@ class RequestSections:
     decisions: str | None
     acceptance: str | None
     scratch: str | None
+    test_changes: str | None = None
 
     def missing(self) -> tuple[str, ...]:
         """The required parts that are absent or blank, in their declared order."""

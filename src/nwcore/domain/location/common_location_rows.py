@@ -9,6 +9,8 @@ documents is the documents root, a key row of documents.root. Each document kind
 full: a child row whose segment is the kind's folder under the root, with its resolution (the order its folder is tried
 in) as data. A kind whose documents sit at the root itself is a key row with the root-itself resolution. product, feature,
 epic and adr pin their full-path keys; adr sits under the product folder, so its segments come through the product row.
+The kinds that sit in one folder of the root may name a container folder under the root with documents.<kind>.container;
+feature, epic and adr take their folder from their scope and their own key, so they name no container.
 """
 
 from nwcore.domain.configuration.common_keys import (
@@ -21,6 +23,7 @@ from nwcore.domain.configuration.common_keys import (
 )
 from nwcore.domain.location.location_kind import LocationKind
 from nwcore.domain.location.location_row import (
+    CONTAINER,
     PINNED,
     ROOT,
     ROOT_ITSELF,
@@ -39,6 +42,12 @@ COMMON_LOCATION_ROWS = (
     LocationRow("configuration", LocationKind.CHILD, ".nwave", parent="git.checkout"),
     LocationRow(
         "configuration.file", LocationKind.CHILD, "config.json", parent="configuration"
+    ),
+    LocationRow(
+        "configuration.plugins_lock",
+        LocationKind.CHILD,
+        "plugins.lock.json",
+        parent="configuration",
     ),
     LocationRow(
         "configuration.examine",
@@ -110,7 +119,7 @@ COMMON_LOCATION_ROWS = (
         "research",
         parent="documents",
         pinned_key=kind_folder_key("research"),
-        resolution=(PINNED, ROOT),
+        resolution=(PINNED, CONTAINER, ROOT),
     ),
     LocationRow(
         "document.analysis",
@@ -118,7 +127,7 @@ COMMON_LOCATION_ROWS = (
         "analysis",
         parent="documents",
         pinned_key=kind_folder_key("analysis"),
-        resolution=(PINNED, ROOT),
+        resolution=(PINNED, CONTAINER, ROOT),
     ),
     LocationRow(
         "document.mikado",
@@ -126,7 +135,7 @@ COMMON_LOCATION_ROWS = (
         "mikado",
         parent="documents",
         pinned_key=kind_folder_key("mikado"),
-        resolution=(PINNED, ROOT),
+        resolution=(PINNED, CONTAINER, ROOT),
     ),
     LocationRow(
         "document.architecture",
@@ -134,7 +143,7 @@ COMMON_LOCATION_ROWS = (
         "architecture",
         parent="documents",
         pinned_key=kind_folder_key("architecture"),
-        resolution=(PINNED, ROOT),
+        resolution=(PINNED, CONTAINER, ROOT),
     ),
     LocationRow(
         "document.adoption",
@@ -142,7 +151,7 @@ COMMON_LOCATION_ROWS = (
         "adoption",
         parent="documents",
         pinned_key=kind_folder_key("adoption"),
-        resolution=(PINNED, ROOT),
+        resolution=(PINNED, CONTAINER, ROOT),
     ),
     LocationRow(
         "document.deals",
@@ -150,7 +159,7 @@ COMMON_LOCATION_ROWS = (
         "deals",
         parent="documents",
         pinned_key=kind_folder_key("deals"),
-        resolution=(PINNED, ROOT),
+        resolution=(PINNED, CONTAINER, ROOT),
     ),
     LocationRow(
         "document.refactoring",
@@ -158,7 +167,7 @@ COMMON_LOCATION_ROWS = (
         "refactoring",
         parent="documents",
         pinned_key=kind_folder_key("refactoring"),
-        resolution=(PINNED, ROOT),
+        resolution=(PINNED, CONTAINER, ROOT),
     ),
     LocationRow(
         "document.discuss",
@@ -166,7 +175,7 @@ COMMON_LOCATION_ROWS = (
         "discuss",
         parent="documents",
         pinned_key=kind_folder_key("discuss"),
-        resolution=(PINNED, ROOT),
+        resolution=(PINNED, CONTAINER, ROOT),
     ),
     LocationRow(
         "document.develop",
@@ -174,7 +183,7 @@ COMMON_LOCATION_ROWS = (
         "develop",
         parent="documents",
         pinned_key=kind_folder_key("develop"),
-        resolution=(PINNED, ROOT),
+        resolution=(PINNED, CONTAINER, ROOT),
     ),
     LocationRow(
         "document.code",
@@ -182,7 +191,7 @@ COMMON_LOCATION_ROWS = (
         "code",
         parent="documents",
         pinned_key=kind_folder_key("code"),
-        resolution=(PINNED, ROOT),
+        resolution=(PINNED, CONTAINER, ROOT),
     ),
     LocationRow(
         "document.archive",
@@ -190,7 +199,7 @@ COMMON_LOCATION_ROWS = (
         "archive",
         parent="documents",
         pinned_key=kind_folder_key("archive"),
-        resolution=(PINNED, ROOT),
+        resolution=(PINNED, CONTAINER, ROOT),
     ),
     LocationRow(
         "document.project-brief",

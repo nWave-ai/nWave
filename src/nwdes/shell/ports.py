@@ -2,13 +2,17 @@
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from nwcore.configuration import TierReading
 from nwcore.domain.documents.adr.adr_entry import AdrEntry
 from nwcore.domain.documents.output_set import OutputSet
 from nwcore.result.defect import Defect
 from nwcore.result.outcome import Built, Refused
-from nwdes.handoff import Scope
+
+
+if TYPE_CHECKING:
+    from nwdes.handoff import Scope
 
 
 @dataclass(frozen=True)
@@ -50,7 +54,7 @@ class WriteResult:
     paths: tuple[tuple[str, str], ...]
 
 
-ReadConfigurationTier = Callable[[str, Scope | None], TierReading]
+ReadConfigurationTier = Callable[[str, "Scope | None"], TierReading]
 ReadFile = Callable[[str], bytes | Missing | Unreadable]
 WriteOutputs = Callable[[OutputSet], WriteResult | IOFailure]
 ReadAsset = Callable[[str], bytes | AssetMissing | AssetUnreadable]

@@ -8,6 +8,21 @@ the host, so the decisions are functions of their inputs.
 import json
 
 from nwcore.domain.configuration.checks.public_paths import declared_path_problem
+from nwcore.examine.suites.suite_approving import approve_suite as core_approve_suite
+from nwcore.examine.suites.suite_planning import plan_suite as core_plan_suite
+from nwcore.examine.suites.suite_refusals import (
+    approval_needs_a_person as core_approval_needs_a_person,
+)
+from nwcore.examine.suites.suite_refusals import (
+    probe_timed_out as core_probe_timed_out,
+)
+from nwcore.examine.suites.suite_refusals import (
+    suite_timed_out as core_suite_timed_out,
+)
+from nwcore.examine.suites.suite_refusals import unknown_suite as core_unknown_suite
+from nwcore.examine.suites.suite_setup import (
+    suite_setup_defects as core_suite_setup_defects,
+)
 from nwcore.examine.workspace.contamination import (
     workspace_contaminated as core_workspace_contaminated,
 )
@@ -100,6 +115,8 @@ WORDING = ExamineWording(
     public_key=EXAMINE_PUBLIC,
     default_public_folders=prose.DEFAULT_ROOTS,
     public_declaration_example=json.dumps({"examine": {"public": ["README.md"]}}),
+    suite_command="nwdes examine suite",
+    approve_command="nwdes examine approve",
 )
 
 
@@ -168,3 +185,31 @@ def prepare_probe(  # noqa: PLR0913, PLR0917 - the six declared inputs are the p
 
 def prepare_read(workspace, path, resolved, symlink, flavour):
     return core_prepare_read(workspace, path, resolved, symlink, _rules(flavour))
+
+
+def plan_suite(ask):
+    return core_plan_suite(ask, WORDING)
+
+
+def approve_suite(name, by, suites, held):
+    return core_approve_suite(name, by, suites, held, WORDING)
+
+
+def suite_setup_defects(suites, lookups):
+    return core_suite_setup_defects(suites, lookups, WORDING)
+
+
+def approval_needs_a_person():
+    return core_approval_needs_a_person(WORDING)
+
+
+def unknown_suite(name, declared):
+    return core_unknown_suite(name, declared, WORDING)
+
+
+def suite_timed_out(suite):
+    return core_suite_timed_out(suite, WORDING)
+
+
+def probe_timed_out(name, timeout):
+    return core_probe_timed_out(name, timeout, WORDING)

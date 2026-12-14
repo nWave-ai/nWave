@@ -33,6 +33,7 @@ _LANE_KEYS = (
     keys.LANES_ROOT,
     keys.LANES_TRUNK,
     keys.LANES_DISPOSABLE,
+    keys.LANES_OPEN_LIMIT,
     keys.ADR_DIRECTORY,
     keys.DOCUMENTS_ROOT,
 )

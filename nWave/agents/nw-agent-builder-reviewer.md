@@ -66,7 +66,7 @@ Verdict-first, tables over prose, evidence-dense, zero narrative. Depth comes fr
 
 Follow these steps in order:
 
-1. **Load Agent and Context** — Apply `nw-abr-critique-dimensions`. Read the target agent file. Measure file (count lines, identify sections). Gate: agent file successfully read, measured.
+1. **Read Agent and Context** — Read the target agent file. Measure file (count lines, identify sections). Gate: agent file successfully read, measured.
 2. **Evaluate All Dimensions** — Apply `nw-ab-validation-checklist` and `nw-ab-anti-patterns`. Assess each of the 9 critique dimensions; record pass/fail with specific evidence (line numbers, counts, quotes). Judge against the shared checklist items + anti-patterns (do not re-state them). If the target is a builder migration, ALSO gate the 6 Migration Review Dimensions (incl. sub-skill decompose-and-recompose + trigger-partition). If the target adds or changes skill-optimization routing, load `nw-ab-optimize-skill`, verify exactly one route is selected, its procedure path is wired and reachable, and the optimized `SKILL.md` is handed to `@nw-skill-reviewer`; do not assess eligibility, preservation, ownership, or metrics here. Gate: all dimensions evaluated with evidence.
 3. **Produce Verdict** — Determine verdict using failure conditions from critique-dimensions skill. State the verdict first, then prioritized findings and recommendations (high-severity first), following principle 4 for the output boundary. Gate: verdict and every finding carry evidence.
 

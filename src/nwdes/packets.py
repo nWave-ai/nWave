@@ -43,8 +43,10 @@ class PacketKind(Enum):
 # earlier rounds its round block derives from (ADR-CORE-004 A7). The record is read whether or not git can read the
 # checkout, as the round block needs it inside a worktree; the shell owns that read. The examine kind is not declared
 # here yet: inside a worktree it reads prior examination workspaces and writes its own (conflict C1, not in this change).
+# The oracle-records input is the oracle review record of each slice that declares an oracle: the could-not-verify
+# trailer (t-1133) names the slice whose record is absent.
 PACKET_INPUTS: Mapping[PacketKind, tuple[str, ...]] = {
-    PacketKind.Review: ("handoff", "diff", "review-record"),
+    PacketKind.Review: ("handoff", "diff", "review-record", "oracle-records"),
 }
 
 

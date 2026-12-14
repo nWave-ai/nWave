@@ -7,7 +7,16 @@ from nwexpress.domain.request_sections import RequestSections
 
 
 PLACEHOLDERS = frozenset(
-    {"card", "title", "scratch", "problem", "deliver", "decisions", "acceptance"}
+    {
+        "card",
+        "title",
+        "scratch",
+        "problem",
+        "deliver",
+        "decisions",
+        "acceptance",
+        "test_changes",
+    }
 )
 
 DECLARED_LABEL = "Declared scratch folder: "
@@ -35,4 +44,18 @@ class RequestDocument:
             "deliver": sections.body("deliver"),
             "decisions": sections.body("decisions"),
             "acceptance": sections.body("acceptance"),
+            "test_changes": sections.body("test_changes"),
         }
+
+    @staticmethod
+    def section(text: str, heading: str) -> tuple[str, ...]:
+        """The lines under one '## ' heading of the request, up to the next heading; empty when the request has no such heading."""
+        lines = text.splitlines()
+        if heading not in lines:
+            return ()
+        body = lines[lines.index(heading) + 1 :]
+        end = next(
+            (index for index, line in enumerate(body) if line.startswith("## ")),
+            len(body),
+        )
+        return tuple(body[:end])

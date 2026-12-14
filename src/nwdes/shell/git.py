@@ -274,6 +274,18 @@ class _Inspection:
         self.observed["merge"] = merged
 
 
+def _counted_listings(base, trunk):
+    """The worktree and branch facts the open limit counts lanes from, or None when git could not list them (the admission
+    refuses that open, naming the listing it could not read)."""
+    from nwcore.adapters.lane import worktree_git
+    from nwcore.domain.lane.git_hooks_error import GitHooksError
+
+    try:
+        return worktree_git.counted_lane_facts(Path(base), trunk)
+    except GitHooksError:
+        return None
+
+
 def observe_lane(root, feature, verb, config, flags):
     from nwcore.git.git_run import GitResult
     from nwcore.git.invoke import invoke
@@ -330,6 +342,8 @@ def observe_lane(root, feature, verb, config, flags):
         observed["trunk"] = inspection.query(
             "rev-parse", "--verify", "-q", "refs/heads/" + trunk, allowed=(0, 1)
         )
+        if verb == "open" and observed["trunk"]:
+            observed["counted"] = _counted_listings(base, trunk)
     scope = handoff.build_scope("Feature", feature)
     path = None
     if isinstance(scope, Built):

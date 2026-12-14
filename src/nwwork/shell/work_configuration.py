@@ -6,7 +6,11 @@ The trunk has no default. A repository that declares none is refused, as nwdes r
 from pathlib import Path
 
 from nwcore.configuration import read_configuration
-from nwcore.domain.configuration.common_keys import LANES_ROOT, LANES_TRUNK
+from nwcore.domain.configuration.common_keys import (
+    LANES_OPEN_LIMIT,
+    LANES_ROOT,
+    LANES_TRUNK,
+)
 from nwcore.result.checks import checked
 from nwcore.result.defect import Defect
 from nwcore.result.outcome import Built, Refused
@@ -32,6 +36,7 @@ def read_work_configuration(root: Path, home: Path) -> Built[Configuration] | Re
             trunk=trunk,
             layout=layout_in_effect(values[LANES_LAYOUT], values[LANES_ROOT]),
             store_directory=values[WORK_DIRECTORY],
+            open_limit=values[LANES_OPEN_LIMIT],
         )
     )
 

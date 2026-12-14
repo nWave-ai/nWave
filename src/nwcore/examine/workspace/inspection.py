@@ -2,6 +2,7 @@
 
 import posixpath
 
+from nwcore.examine.suites.project_setup import ProjectSetup
 from nwcore.examine.workspace.contamination import workspace_contaminated
 from nwcore.examine.workspace.examination_workspace import ExaminationWorkspace
 from nwcore.examine.workspace.layout import PUBLIC_DIRECTORY, SCRATCH_DIRECTORY
@@ -72,6 +73,10 @@ def inspect_workspace(
                 workspace,
                 tuple(name for name, _ in projection.files),
                 rules.flavour,
+                ProjectSetup(
+                    tuple(command.name for command in projection.commands),
+                    projection.suites,
+                ),
             )
         )
     )

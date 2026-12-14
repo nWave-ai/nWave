@@ -9,3 +9,4 @@ from nwwork.domain.lane_location import LaneLocation
 class StartPlan:
     location: LaneLocation
     trunk_tip: str
+    authorized_by: str | None = None

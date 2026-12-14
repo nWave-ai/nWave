@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 from nwexpress.domain.kit import KitRecord, KitState, UnknownKit
 from nwexpress.domain.refusal import Refusal
 from nwexpress.domain.refusal_id import RefusalId
+from nwexpress.infrastructure.pack_store import PackStore
 
 
 if TYPE_CHECKING:
@@ -70,3 +71,5 @@ class KitStore:
             encoding="utf-8",
         )
         record_partial.replace(self._workspace.kit_record_path)
+        if snapshot.pack_files is not None:
+            PackStore(self._workspace).write(dict(snapshot.pack_files))

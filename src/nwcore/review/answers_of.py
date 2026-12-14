@@ -30,6 +30,7 @@ def answers_of(record: Mapping[str, Any]) -> dict[str, ReviewAnswer]:
             mechanical=AnswerMechanical(row["mechanical"])
             if row.get("mechanical")
             else None,
+            kind=row.get("answer_kind") or None,
         )
         for question, row in record.get("answers", {}).items()
     }

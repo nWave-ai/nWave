@@ -20,6 +20,8 @@ from nwcore.domain.configuration.common_keys import (
     EXAMINE_SIZES_DEFAULT,
     JEV,
     LANES_DISPOSABLE,
+    LANES_OPEN_LIMIT,
+    LANES_OPEN_LIMIT_DEFAULT,
     LANES_ROOT,
     LANES_TRUNK,
     MODEL_RUNTIME,
@@ -32,7 +34,10 @@ from nwcore.domain.configuration.common_keys import (
 from nwcore.domain.configuration.key_row import KeyRow
 from nwcore.domain.lane.placement import DEFAULT_LANES_ROOT
 from nwcore.domain.location.common_location_rows import COMMON_LOCATION_ROWS
-from nwcore.domain.location.document_folder import document_folder_keys
+from nwcore.domain.location.document_folder import (
+    document_container_keys,
+    document_folder_keys,
+)
 
 
 COMMON_ROWS = (
@@ -52,6 +57,13 @@ COMMON_ROWS = (
     KeyRow(
         LANES_DISPOSABLE,
         "pattern_list",
+        tiers=REPOSITORY_TIERS,
+        parent_why="Expected a lanes object.",
+    ),
+    KeyRow(
+        LANES_OPEN_LIMIT,
+        "open_limit",
+        default=LANES_OPEN_LIMIT_DEFAULT,
         tiers=REPOSITORY_TIERS,
         parent_why="Expected a lanes object.",
     ),
@@ -144,5 +156,14 @@ COMMON_ROWS = (
             parent_why="Expected an object containing directory.",
         )
         for key in document_folder_keys(COMMON_LOCATION_ROWS)
+    ),
+    *(
+        KeyRow(
+            key,
+            "container_folder",
+            tiers=REPOSITORY_TIERS,
+            parent_why="Expected an object containing container.",
+        )
+        for key in document_container_keys(COMMON_LOCATION_ROWS)
     ),
 )

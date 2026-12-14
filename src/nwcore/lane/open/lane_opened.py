@@ -22,3 +22,4 @@ class LaneOpened:
     lane_folder: Path | None
     hooks: HookReport | None
     notes: tuple[LaneNote, ...]
+    authorized_by: str | None = None

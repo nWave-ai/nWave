@@ -16,11 +16,11 @@ This skill operationalizes that mission for `/nw-optimize-tests` invocations and
 
 Budgets, per-feature derogations, the default CI suite ceiling (300 s unless a repository ADR sets another) and the infrastructure suite follow `test:feedback-loop-budget` in `nw-cross-cutting-invariants`; an optimization never moves a test into the infrastructure suite to meet a budget.
 
-This is a lean core. The methodology is split into 6 one-job modules: two ship as separate skills and are loaded by name; the other four are summarised below so the core stands alone. Apply the job whose trigger matches the situation.
+This is a lean core. The methodology is split into 6 one-job modules: two ship as separate skills and are read by path; the other four are summarised below so the core stands alone. Apply the job whose trigger matches the situation.
 
 ## Module loading table (module → trigger)
 
-| Module | Kind | Trigger — load when |
+| Module | Kind | Trigger — read when |
 |--------|------|---------------------|
 | `nw-test-optimization-consolidation` | KNOWLEDGE | "I have redundant tests — how do I collapse them without losing coverage" |
 | `nw-test-optimization-paradigm-match` | KNOWLEDGE | "which test paradigm fits this test shape — before authoring/migrating" |

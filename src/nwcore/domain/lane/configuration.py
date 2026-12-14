@@ -9,10 +9,16 @@ from collections.abc import Callable
 
 from nwcore.domain.arguments.checks import exact, exact_text, refused_by_value
 from nwcore.domain.configuration.checks.directories import directory_reason
-from nwcore.domain.configuration.checks.lanes import pattern_list, trunk_branch
+from nwcore.domain.configuration.checks.lanes import (
+    open_limit_check,
+    pattern_list,
+    trunk_branch,
+)
 from nwcore.domain.configuration.common_keys import (
     ADR_DIRECTORY,
     LANES_DISPOSABLE,
+    LANES_OPEN_LIMIT,
+    LANES_OPEN_LIMIT_DEFAULT,
     LANES_TRUNK,
 )
 from nwcore.domain.lane.problem import problem
@@ -35,6 +41,7 @@ def configuration(config: dict, source: str):
             (LANES_TRUNK, values.get(LANES_TRUNK)),
             (LANES_DISPOSABLE, values.get(LANES_DISPOSABLE, ())),
             (ADR_DIRECTORY, values.get(ADR_DIRECTORY, _adr_folder(values))),
+            (LANES_OPEN_LIMIT, values.get(LANES_OPEN_LIMIT, LANES_OPEN_LIMIT_DEFAULT)),
         )
     )
 
@@ -62,6 +69,8 @@ def _setting(key: str, value: object, config: dict, source: str) -> Built | Refu
         )
     if key == LANES_TRUNK:
         return _lane_setting(key, source, trunk_branch, value)
+    if key == LANES_OPEN_LIMIT:
+        return _lane_setting(key, source, open_limit_check, value)
     if key == LANES_DISPOSABLE:
         return _lane_setting(key, source, pattern_list, value)
     return checked(

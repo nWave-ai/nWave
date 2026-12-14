@@ -20,7 +20,10 @@ from nwcore.domain.configuration.common_keys import (
     REVIEW_MAX_ROUNDS,
 )
 from nwcore.domain.location.common_location_rows import COMMON_LOCATION_ROWS
-from nwcore.domain.location.document_folder import document_folder_keys
+from nwcore.domain.location.document_folder import (
+    document_container_keys,
+    document_folder_keys,
+)
 from nwdes.configuration import keys
 
 
@@ -55,12 +58,16 @@ _REVIEW_LIMIT_VERBS = frozenset({("review", "close")})
 # of review.basis counts the generated grammar module as a declaration of the key.
 VALIDATED_BY_FIXED_ROW = {("prompt", None): (REVIEW_BASIS,)}
 
-# The per-kind folder keys the document write and read verbs resolve: one key per kind row, derived from the rows, so the
+# The per-kind folder and container keys the document verbs resolve: one key per kind row, derived from the rows, so the
 # verbs read every kind's override without a second list of kinds.
-DOCUMENT_FOLDER_KEYS = document_folder_keys(COMMON_LOCATION_ROWS)
+DOCUMENT_FOLDER_KEYS = (
+    *document_folder_keys(COMMON_LOCATION_ROWS),
+    *document_container_keys(COMMON_LOCATION_ROWS),
+)
 RESOLVED_BY_FIXED_ROW = {
     ("document", "write"): DOCUMENT_FOLDER_KEYS,
     ("document", "read"): DOCUMENT_FOLDER_KEYS,
+    ("document", "locate"): DOCUMENT_FOLDER_KEYS,
 }
 
 

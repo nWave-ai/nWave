@@ -51,7 +51,7 @@ Inside the `@walking_skeleton` scenario, real adapters serve driven-internal/loc
 
 ### Determinism Contract
 
-Real-adapter WS tests accept non-determinism as a trade-off for environmental realism. InMemory acceptance tests remain the fast deterministic inner loop. The WS is the slow truth-checking outer loop. Both are necessary. If WS fails, triage: logic failure (fix code) or environment failure (retry, investigate infra).
+Real-adapter WS tests accept non-determinism as a trade-off for environmental realism. InMemory acceptance scenarios remain the fast deterministic check. The WS is the slow truth-checking check. Both are necessary. If WS fails, triage: logic failure (fix code) or environment failure (retry, investigate infra).
 
 ### Infrastructure-Failure Handling
 

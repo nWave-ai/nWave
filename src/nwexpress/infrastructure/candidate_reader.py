@@ -14,7 +14,9 @@ from __future__ import annotations
 import os
 import stat
 from pathlib import Path
+from typing import TYPE_CHECKING, Protocol
 
+from nwcore.adapters.git_query import head_commit_answer
 from nwcore.git.git_run import GitNotRun, GitTimedOut, GitUnstarted
 from nwcore.git.invoke import invoke
 from nwcore.identity.identity import commit_identity, tree_digest
@@ -23,14 +25,36 @@ from nwexpress.domain.observed_candidate import Observed
 from nwexpress.domain.unreadable_candidate import Unreadable
 
 
+if TYPE_CHECKING:
+    from nwcore.adapters.head_read import HeadRead
+    from nwexpress.domain.root_toplevel import Toplevel
+
 GIT_TIMEOUT_S = 300
+
 TWO_NAMES = frozenset("RC")
 
 
-def read_candidate(root: Path) -> Observed | Unreadable:
-    """The identity of the candidate in root."""
+class CheckoutAnswers(Protocol):
+    """The checkout facts one command holds for the commit reads: the primary checkout, which no command changes (t-1142).
+    CheckoutReads (nwcore/adapters/checkout_reads.py) holds them for one command."""
+
+    def primary_checkout(self, checkout: Path) -> Path | None: ...
+
+
+def read_candidate(
+    root: Path,
+    toplevel: Toplevel | None = None,
+    head: HeadRead | None = None,
+) -> Observed | Unreadable:
+    """The identity of the candidate in root. A command that admitted root passes the top level it read, so the read does
+    not ask git the same question again (t-1142); without it the top level is asked here. head is the HEAD value the command
+    already read for that top, so the HEAD read is the one the command already made (t-1142, round 5; t-1158)."""
     if not root.is_dir():
         return Unreadable(f"the project directory {root} does not exist")
+    if toplevel is not None:
+        if toplevel.path is None:
+            return _unversioned(root, "it is not inside a git repository")
+        return _versioned(Path(toplevel.path), head)
     arguments = ("-C", str(root), "rev-parse", "--show-toplevel")
     top = invoke(None, arguments, environment=None, timeout=GIT_TIMEOUT_S, stdin=b"")
     if isinstance(top, GitNotRun):
@@ -39,10 +63,10 @@ def read_candidate(root: Path) -> Observed | Unreadable:
         )
     if top.code != 0:
         return _unversioned(root, "it is not inside a git repository")
-    return _versioned(Path(_text(top.stdout).strip()))
+    return _versioned(Path(_text(top.stdout).strip()), head)
 
 
-def _versioned(repository: Path) -> Observed | Unreadable:
+def _versioned(repository: Path, head: HeadRead | None) -> Observed | Unreadable:
     """The commit of a repository with nothing uncommitted, else a digest of the files git lists for it."""
     status = invoke(
         None,
@@ -51,18 +75,22 @@ def _versioned(repository: Path) -> Observed | Unreadable:
         timeout=GIT_TIMEOUT_S,
         stdin=b"",
     )
-    head = invoke(
-        None,
-        ("-C", str(repository), "rev-parse", "--verify", "--quiet", "HEAD^{commit}"),
-        environment=None,
-        timeout=GIT_TIMEOUT_S,
-        stdin=b"",
+    answer = (
+        head.answer
+        if head is not None and head.checkout == repository
+        else head_commit_answer(repository, GIT_TIMEOUT_S)
     )
-    if isinstance(status, GitNotRun) or isinstance(head, GitNotRun) or status.code != 0:
+    if (
+        isinstance(status, GitNotRun)
+        or isinstance(answer, GitNotRun)
+        or status.code != 0
+    ):
         return Unreadable(f"git cannot read the state of {repository}")
     changed = _status_paths(_text(status.stdout))
-    head_identity = commit_identity(_text(head.stdout)) if head.code == 0 else None
-    identity = head_identity.value if isinstance(head_identity, Built) else None
+    answer_identity = (
+        commit_identity(_text(answer.stdout)) if answer.code == 0 else None
+    )
+    identity = answer_identity.value if isinstance(answer_identity, Built) else None
     if identity is not None and not changed:
         return Observed(identity)
     # The listing below is the one identity_listing exposes to the red snapshot.
@@ -172,24 +200,33 @@ def _unversioned_listing(root: Path) -> list[Entry] | Unreadable:
     return _contents(root, sorted(names), frozenset())
 
 
-def identity_listing(root: Path) -> tuple[Path, list[Entry]] | Unreadable:
+def identity_listing(
+    root: Path, toplevel: Toplevel | None = None
+) -> tuple[Path, list[Entry]] | Unreadable:
     """The folder the listed names are relative to, and the entries that define the tree digest of root.
 
     The red snapshot is built from exactly these entries, so a folder whose digest equals the identity is the candidate.
+    A command that admitted root passes the top level it read (t-1142); without it the top level is asked here.
     """
     if not root.is_dir():
         return Unreadable(f"the project directory {root} does not exist")
-    top = invoke(
-        None,
-        ("-C", str(root), "rev-parse", "--show-toplevel"),
-        environment=None,
-        timeout=GIT_TIMEOUT_S,
-        stdin=b"",
-    )
-    if isinstance(top, GitNotRun) or top.code != 0:
-        files = _unversioned_listing(root)
-        return files if isinstance(files, Unreadable) else (root, files)
-    repository = Path(_text(top.stdout).strip())
+    if toplevel is not None:
+        if toplevel.path is None:
+            files = _unversioned_listing(root)
+            return files if isinstance(files, Unreadable) else (root, files)
+        repository = Path(toplevel.path)
+    else:
+        top = invoke(
+            None,
+            ("-C", str(root), "rev-parse", "--show-toplevel"),
+            environment=None,
+            timeout=GIT_TIMEOUT_S,
+            stdin=b"",
+        )
+        if isinstance(top, GitNotRun) or top.code != 0:
+            files = _unversioned_listing(root)
+            return files if isinstance(files, Unreadable) else (root, files)
+        repository = Path(_text(top.stdout).strip())
     files = _versioned_listing(repository)
     return files if isinstance(files, Unreadable) else (repository, files)
 

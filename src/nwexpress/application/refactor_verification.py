@@ -23,6 +23,7 @@ from nwexpress.domain.deviation_table import DeviationTable
 from nwexpress.domain.fault import Fault
 from nwexpress.domain.file_location import FileLocation
 from nwexpress.domain.named_replacement import NamedReplacement
+from nwexpress.domain.printed_output import printed_clause
 from nwexpress.domain.refusal import Refusal
 from nwexpress.domain.refusal_id import RefusalId
 from nwexpress.domain.trunk_change import TrunkChange
@@ -84,21 +85,6 @@ def _held_note(unpassed: tuple[str, ...], cases: list[Any]) -> str:
             f"{name} is held by the report as {', '.join(held) if held else 'no case of that name'}"
         )
     return "; the trunk-tip report: " + "; ".join(notes)
-
-
-def _run_output_note(output: str, output_tail: tuple[str, ...], argv: list[str]) -> str:
-    """What the trunk-tip run printed that names a green-command path: the output lines that contain one of the arguments, or
-    else the last lines it printed. A path the trunk tip lacks makes the run fail, so its output is the refusal's evidence."""
-    paths = [argument for argument in argv[1:] if not argument.startswith("-")]
-    named = [
-        line.strip()
-        for line in output.splitlines()
-        if any(path in line for path in paths)
-    ]
-    shown = named or list(output_tail)
-    if not shown:
-        return ""
-    return "; the trunk-tip run printed: " + " | ".join(shown)
 
 
 def _refuse_report_outside_export(
@@ -530,7 +516,7 @@ class RefactorVerification:
                 if survivors:
                     raise field.refuse(
                         RefusalId.CHECK_FAILED,
-                        f"surviving chosen test(s) did not pass on the trunk tip {trunk}: the green command {outcome.problem or f'exited {outcome.exit_code}'} and wrote no report of its own, so without this slice: {', '.join(survivors)} cannot be observed passing there{_run_output_note(outcome.output, outcome.output_tail, argv)}",
+                        f"surviving chosen test(s) did not pass on the trunk tip {trunk}: the green command {outcome.problem or f'exited {outcome.exit_code}'} and wrote no report of its own, so without this slice: {', '.join(survivors)} cannot be observed passing there{printed_clause(outcome.output, argv, '; the trunk-tip run printed')}",
                         rejected=tuple(survivors),
                     )
             else:
@@ -539,7 +525,7 @@ class RefactorVerification:
                 if unpassed:
                     raise field.refuse(
                         RefusalId.CHECK_FAILED,
-                        f"surviving chosen test(s) did not pass on the trunk tip {trunk}, without this slice: {', '.join(unpassed)}{_run_output_note(outcome.output, outcome.output_tail, argv)}{_held_note(unpassed, cases)}",
+                        f"surviving chosen test(s) did not pass on the trunk tip {trunk}, without this slice: {', '.join(unpassed)}{printed_clause(outcome.output, argv, '; the trunk-tip run printed')}{_held_note(unpassed, cases)}",
                         rejected=tuple(unpassed),
                     )
                 missing = unpassed_chosen_tests(replacements, cases)

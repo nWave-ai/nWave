@@ -8,6 +8,7 @@ from types import MappingProxyType
 
 from nwcore.domain.configuration.check_spec import CheckSpec
 from nwcore.domain.configuration.checks.documents import (
+    container_folder,
     document_root,
     html_flag,
     protected_folders,
@@ -17,6 +18,7 @@ from nwcore.domain.configuration.checks.examine import examine_level
 from nwcore.domain.configuration.checks.folders import absolute_folder
 from nwcore.domain.configuration.checks.lanes import (
     lanes_root_check,
+    open_limit_check,
     pattern_list,
     trunk_branch,
 )
@@ -33,6 +35,7 @@ VOCABULARY = MappingProxyType(
             CheckSpec("trunk_branch", trunk_branch),
             CheckSpec("lanes_root", lanes_root_check),
             CheckSpec("pattern_list", pattern_list),
+            CheckSpec("open_limit", open_limit_check),
             CheckSpec("review_rounds", review_rounds, limits="review"),
             CheckSpec("size_list", size_list),
             CheckSpec("review_choice", review_choice),
@@ -41,6 +44,7 @@ VOCABULARY = MappingProxyType(
             CheckSpec("readable_brief", readable_brief),
             CheckSpec("html_flag", html_flag),
             CheckSpec("document_root", document_root),
+            CheckSpec("container_folder", container_folder),
             CheckSpec("protected_folders", protected_folders),
             CheckSpec("runtime_roles", model_runtime),
             CheckSpec("jev_consent", jev_consent),

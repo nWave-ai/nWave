@@ -13,3 +13,4 @@ class StartFacts:
     lane_path_free: bool | None
     branch_free: bool | None
     trunk_tip: str | None
+    counted: tuple | None = None

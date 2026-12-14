@@ -420,11 +420,24 @@ def help_text(
     )
 
 
+HOST_EXAMINATION_ACTIONS = ("approve",)
+"""The examination actions the host runs and the examiner never does: the examiner's prompt does not list them, so the
+examiner is not told how to grant itself a person's approval."""
+
 _INSPECTION_FORMS = {
     "--workspace": "--workspace W",
     "PATH": "[PATH]",
+    "NAME": "NAME",
     "-- ARGV": "-- ARGV",
 }
+
+
+def _examiner_commands():
+    return tuple(
+        command
+        for command in EXAMINATION_COMMANDS
+        if command.action not in HOST_EXAMINATION_ACTIONS
+    )
 
 
 def _inspection_signature(command):
@@ -536,7 +549,7 @@ def describe(kind, handoff=None, role=None, policy=None, subject=None):
     inspection = (
         (
             "INSPECT (take --workspace only; not ROOTS):",
-            *(_inspection_signature(command) for command in EXAMINATION_COMMANDS),
+            *(_inspection_signature(command) for command in _examiner_commands()),
         )
         if kind == "examine"
         else ()
@@ -548,7 +561,7 @@ def describe(kind, handoff=None, role=None, policy=None, subject=None):
             for verb in verbs
             if verb.action not in ("set", "remove")
         ),
-        *(command.example for command in EXAMINATION_COMMANDS if kind == "examine"),
+        *(command.example for command in _examiner_commands() if kind == "examine"),
     )
     return (
         "## ROLE VERBS\n"

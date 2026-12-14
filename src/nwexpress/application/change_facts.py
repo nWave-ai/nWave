@@ -7,6 +7,7 @@ never shows an empty list as a fact, and a section that reads fine is shown even
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from nwcore.adapters.lane.lane_range import GitRefs
 from nwcore.domain.lane.git_diff_error import GitDiffError
@@ -15,12 +16,19 @@ from nwexpress.infrastructure.baseline_store import change_of
 from nwexpress.infrastructure.configured_trunk import configured_trunk_or_undetermined
 
 
+if TYPE_CHECKING:
+    from nwexpress.infrastructure.candidate_reader import CheckoutAnswers
+
+
 class ChangeFacts:
     SIDE_EFFECTS = "## Observed side effects (git, BASE to HEAD)"
     COMMITS = "## Commits (git log, BASE to HEAD)"
 
-    def __init__(self, baseline: Baseline) -> None:
+    def __init__(
+        self, baseline: Baseline, reads: CheckoutAnswers | None = None
+    ) -> None:
         self._baseline = baseline
+        self._reads = reads
 
     def lines(self) -> list[str]:
         if not self._baseline.is_available or self._baseline.top is None:
@@ -43,10 +51,16 @@ class ChangeFacts:
         return lines
 
     def _commits(self) -> list[str]:
+        primary = (
+            None
+            if self._reads is None
+            else self._reads.primary_checkout(Path(self._baseline.top))
+        )
         git = GitRefs(
             str(self._baseline.top),
             str(self._baseline.sha),
             configured=configured_trunk_or_undetermined,
+            primary=primary,
         )
         try:
             described = [

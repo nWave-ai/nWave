@@ -15,6 +15,8 @@ from __future__ import annotations
 from functools import partial
 from typing import TYPE_CHECKING
 
+from nwcore.domain.lane.human_words import HumanWords
+from nwcore.domain.lane.open_limit import OpenLimit, count_open_lanes, decide_open
 from nwcore.domain.storage.policy import StoragePolicy
 from nwcore.lane.open.admission import storage_notes, storage_refusal
 from nwcore.lane.open.base_rule import BaseRule
@@ -34,6 +36,7 @@ from nwcore.lane.open.records import (
 )
 from nwcore.lane.open.refusal_kind import RefusalKind
 from nwcore.lane.open.storage_facts import StorageFacts
+from nwcore.result.outcome import Refused
 
 
 if TYPE_CHECKING:
@@ -137,6 +140,13 @@ def plan_lane_open(
             *notes,
             *(LaneNote(NoteKind.LEGACY_FOLDER, (("line", line),)) for line in lines),
         )
+    authorized_by = (
+        None
+        if flavour.open_limit is None
+        else _open_limit_permit(checked, flavour, reads)
+    )
+    if isinstance(authorized_by, LaneRefused):
+        return authorized_by
     return LanePlan(
         branch=flavour.branch_prefix + checked.name,
         folder=destination,
@@ -144,7 +154,36 @@ def plan_lane_open(
         lane_folder=lane_folder,
         notes=notes,
         hooks_before=hooks_before,
+        authorized_by=authorized_by,
     )
+
+
+def _open_limit_permit(
+    request: OpenRequest, flavour: LaneFlavour, reads: LaneReads
+) -> LaneRefused | str | None:
+    """The open limit decision of this open, taken after every other refusal so each of those keeps its own text. Returns
+    the human's words when they authorized the open, None when no words were needed, or the refusal with what, why and how."""
+    trunk = flavour.trunk if usable_trunk(flavour.trunk) else ""
+    listings = exact_value(reads.counted_lanes(trunk), tuple, LaneRefused)
+    if isinstance(listings, LaneRefused):
+        return listings
+    counted = count_open_lanes(*listings, trunk)
+    if isinstance(counted, Refused):
+        defect = counted.defects[0]
+        return LaneRefused(
+            RefusalKind.COUNTED_LANES_UNREADABLE,
+            (("what", defect.what), ("why", defect.why), ("how", defect.how)),
+        )
+    decision = decide_open(
+        OpenLimit(flavour.open_limit), counted.value, HumanWords(request.words)
+    )
+    if isinstance(decision, Refused):
+        defect = decision.defects[0]
+        return LaneRefused(
+            RefusalKind.OPEN_LIMIT_HELD,
+            (("what", defect.what), ("why", defect.why), ("how", defect.how)),
+        )
+    return decision.value.words if decision.value.authorized else None
 
 
 def _is_one_segment(name: str) -> bool:

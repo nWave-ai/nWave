@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from nwexpress.domain.release_commit import Commit
+    from nwexpress.infrastructure.candidate_reader import CheckoutAnswers
 
 
 WHY = (
@@ -38,12 +39,17 @@ class LaneCommits:
     unknown_trunk: str | None
 
 
-def read_commits(root: Path, base: str, home: Path) -> LaneCommits:
+def read_commits(
+    root: Path, base: str, home: Path, reads: CheckoutAnswers | None = None
+) -> LaneCommits:
     """The lane's commits, each with its short hash, subject and changed paths, and the rule that chose them.
 
     Raises GitDiffError when git cannot answer; nothing is returned as an empty list in that case.
     """
-    git = GitRefs(str(root), base, configured=configured_trunk_or_undetermined)
+    primary = None if reads is None else reads.primary_checkout(root)
+    git = GitRefs(
+        str(root), base, configured=configured_trunk_or_undetermined, primary=primary
+    )
     lane = git.lane_range(home)
     return LaneCommits(
         commits=tuple(

@@ -36,3 +36,5 @@ class ExamineWording:
     public_key: str
     default_public_folders: tuple[str, ...]
     public_declaration_example: str
+    suite_command: str
+    approve_command: str

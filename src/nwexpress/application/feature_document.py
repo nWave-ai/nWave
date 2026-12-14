@@ -18,8 +18,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
-from nwcore.adapters.lane.worktree_git import current_branch
-from nwcore.configuration import ConfigurationLocations
+from nwcore.adapters.lane import worktree_git
 from nwcore.domain.storage.lane_layout import LANE_BRANCH_PREFIX
 from nwexpress.domain.nwdes_source import nwdes_module
 from nwexpress.domain.refusal import Refusal
@@ -27,6 +26,8 @@ from nwexpress.domain.refusal_id import RefusalId
 
 
 if TYPE_CHECKING:
+    from nwcore.adapters.head_read import HeadRead
+    from nwcore.configuration import ConfigurationLocations
     from nwexpress.domain.baseline import Baseline
 
 
@@ -44,12 +45,13 @@ class NotPersisted:
     reason: str
 
 
-def persist_document(
+def persist_document(  # noqa: PLR0913, PLR0917 - each argument is one declared input of the document
     baseline: Baseline,
     home: Path,
     kind: str,
     text: str,
     locations: ConfigurationLocations,
+    head: HeadRead | None = None,
 ) -> Persisted | NotPersisted:
     """Writes text as the document of kind of the lane's feature, or says why it cannot."""
     from nwcore.adapters.atomic_writes import write_atomic
@@ -59,7 +61,7 @@ def persist_document(
             f"the delivery records no repository ({baseline.reason or 'init recorded none'}), so it has no feature folder"
         )
     repository = Path(baseline.top)
-    feature = _lane_feature(repository)
+    feature = _lane_feature(repository, head)
     if feature is None:
         return NotPersisted(
             f"{repository} is not a lane: its branch is not {LANE_BRANCH_PREFIX}<feature>, so it has no feature folder; "
@@ -129,9 +131,14 @@ def document_relative_path(
     return "/".join((directory, *LOCATIONS.segments(f"feature.nwexpress.{kind}")))
 
 
-def _lane_feature(repository: Path) -> str | None:
-    """The feature of the lane the repository is: the branch name after lane/, or None when it is no lane."""
-    branch = current_branch(repository)
+def _lane_feature(repository: Path, head: HeadRead | None) -> str | None:
+    """The feature of the lane the repository is: the branch name after lane/, or None when it is no lane. head is the
+    branch value the command already read for that repository (t-1158); without it the branch is read here."""
+    branch = (
+        head.branch_name()
+        if head is not None and head.checkout == repository
+        else worktree_git.current_branch(repository)
+    )
     if branch is None or not branch.startswith(LANE_BRANCH_PREFIX):
         return None
     return branch.removeprefix(LANE_BRANCH_PREFIX)

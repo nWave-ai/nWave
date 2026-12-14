@@ -38,10 +38,12 @@ class GitRefs:
         base: str,
         *,
         configured: Callable[[Path, Path], str | None],
+        primary: Path | None = None,
     ) -> None:
         self._top = top
         self._base = base
         self._configured = configured
+        self._primary = primary
 
     @refused_by_value
     def lane_range(self, home: Path) -> LaneRange:
@@ -177,6 +179,8 @@ class GitRefs:
 
         Raises TrunkUndetermined when git cannot say where it is, so that the packet can state the rule it used.
         """
+        if self._primary is not None:
+            return self._primary
         try:
             common = self._text(
                 "rev-parse", "--path-format=absolute", "--git-common-dir"

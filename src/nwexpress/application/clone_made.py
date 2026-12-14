@@ -21,3 +21,4 @@ class CloneMade:
     folder: Path | None
     hooks: HookReport | None
     warnings: tuple[str, ...]
+    authorized_by: str | None = None

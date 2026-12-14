@@ -6,6 +6,8 @@ that can be decided is reported in one pass. The folder and branch checks run on
 observed closed: an open lane already owns that folder and branch, and its own defect says so.
 """
 
+from nwcore.domain.lane.human_words import HumanWords
+from nwcore.domain.lane.open_limit import OpenLimit, count_open_lanes, decide_open
 from nwcore.result.defect import Defect
 from nwcore.result.outcome import Built, Refused
 from nwwork.domain.configuration import Configuration
@@ -126,12 +128,13 @@ def _closed(observation: LaneObservation) -> bool:
     return isinstance(observation, Observed) and observation.worktree is None
 
 
-def plan_start(
+def plan_start(  # noqa: PLR0913, PLR0917 - each value is a caller decision: the items, the configuration, the feature, the observations, the facts and the human's words
     items: tuple[WorkItem, ...],
     config: Configuration,
     feature_text: str,
     observations: dict[FeatureId, LaneObservation],
     facts: StartFacts,
+    authorized_by: str | None = None,
 ) -> Built[StartPlan] | Refused:
     found = _find(items, feature_text)
     if isinstance(found, Refused):
@@ -157,4 +160,39 @@ def plan_start(
         return refusal_of(defects)
     if located is None or facts.trunk_tip is None:
         raise ValueError("a start without defects has a lane location and a trunk tip")
-    return Built(StartPlan(location=located, trunk_tip=facts.trunk_tip))
+    permit = _open_permit(facts, config, authorized_by)
+    if isinstance(permit, Refused):
+        return permit
+    return Built(
+        StartPlan(
+            location=located,
+            trunk_tip=facts.trunk_tip,
+            authorized_by=permit.value,
+        )
+    )
+
+
+def _open_permit(
+    facts: StartFacts, config: Configuration, authorized_by: str | None
+) -> Built[str | None] | Refused:
+    """The open limit decision of a start, taken after every other precondition so each keeps its own text. Returns the human's
+    words when they authorized the start, or None when none were needed."""
+    if facts.counted is None:
+        return refusal_of(
+            (
+                Defect(
+                    "LaneListingUnreadable",
+                    "the worktrees and branches of the repository could not be read, so the lanes already open cannot be counted.",
+                    "Read the worktrees and branches of the repository again; nothing was started.",
+                ),
+            )
+        )
+    counted = count_open_lanes(*facts.counted, config.trunk)
+    if isinstance(counted, Refused):
+        return refusal_of(counted.defects)
+    decision = decide_open(
+        OpenLimit(config.open_limit), counted.value, HumanWords(authorized_by)
+    )
+    if isinstance(decision, Refused):
+        return refusal_of(decision.defects)
+    return Built(decision.value.words if decision.value.authorized else None)

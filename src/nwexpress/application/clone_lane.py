@@ -30,7 +30,11 @@ from nwexpress.application.clone_words import clone_note, clone_refusal
 from nwexpress.domain.refusal import Refusal
 from nwexpress.domain.refusal_id import RefusalId
 from nwexpress.infrastructure.declared_tiers import cache_folder_declared
-from nwexpress.infrastructure.lane_settings import configured_lanes_root
+from nwexpress.infrastructure.lane_settings import (
+    configured_lanes_root,
+    configured_open_limit,
+    configured_trunk,
+)
 
 
 if TYPE_CHECKING:
@@ -40,19 +44,31 @@ if TYPE_CHECKING:
 
 
 def open_lane_feature(
-    repo_root: str, feature: str, base: str, min_free_gib: int | None = None
+    repo_root: str,
+    feature: str,
+    base: str,
+    min_free_gib: int | None = None,
+    authorized_by: str | None = None,
 ) -> CloneMade:
     """Opens the delivery lane of feature in the repository at repo_root: its worktree at <lanes.root>/<feature> of that
     repository, on the branch lane/<feature>, from the revision base. min_free_gib is the --min-free-gib flag when it was given;
-    raises the open's Refusal when the lane cannot be opened."""
+    authorized_by is the --authorized-by words, given when the open is at lanes.open_limit. Raises the open's Refusal when the
+    lane cannot be opened."""
     root = Path(repo_root).absolute()
     home = Path.home()
     dest = root / worktree_relative(configured_lanes_root(root, home), feature)
-    request = OpenRequest.of(feature, base, root, dest)
+    request = OpenRequest.of(feature, base, root, dest, words=authorized_by)
     if isinstance(request, LaneRefused):
         raise clone_refusal(request, repo_root) from None
     cache = cache_folder_declared(root, home)
-    outcome = open_lane(request, clone_flavour(home, cache, min_free_gib))
+    flavour = clone_flavour(
+        home,
+        cache,
+        min_free_gib,
+        configured_trunk(root, home),
+        configured_open_limit(root, home),
+    )
+    outcome = open_lane(request, flavour)
     if isinstance(outcome, LaneRefused):
         raise clone_refusal(outcome, repo_root) from None
     return CloneMade(
@@ -62,6 +78,7 @@ def open_lane_feature(
         folder=outcome.lane_folder,
         hooks=outcome.hooks,
         warnings=tuple(clone_note(note) for note in outcome.notes),
+        authorized_by=outcome.authorized_by,
     )
 
 
@@ -88,20 +105,28 @@ def worktree_relative(lanes_root: str, feature: str) -> str:
     return relative
 
 
-def clone_flavour(home: Path, cache: Path, min_free_gib: int | None) -> LaneFlavour:
+def clone_flavour(
+    home: Path,
+    cache: Path,
+    min_free_gib: int | None,
+    trunk: str | None = None,
+    open_limit: int | None = None,
+) -> LaneFlavour:
     """The lane open's declaration: lane/ branches, the lane temporary folder under the cache folder, the request's base, the
     guards on, the lanes folder excluded from the checkout's status, and the storage policy read from the repository and the
-    global configuration, with the command's threshold when its flag gives one."""
+    global configuration, with the command's threshold when its flag gives one. The configured trunk and the open limit are
+    what the open limit counts against; the base of this flavour is the request's own, never the trunk."""
     return LaneFlavour(
         branch_prefix=LANE_BRANCH_PREFIX,
         layout=LaneLayout.DESTINATION,
         base_rule=BaseRule.REQUEST,
-        trunk=None,
+        trunk=trunk,
         guards=True,
         hooks_installer=pre_commit_install.install,
         storage=_storage_reader(home, min_free_gib),
         cache=cache,
         excludes_lanes=True,
+        open_limit=open_limit,
     )
 
 

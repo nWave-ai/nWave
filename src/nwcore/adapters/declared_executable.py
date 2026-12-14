@@ -14,7 +14,10 @@ import stat
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from nwcore.adapters.host_platform import host_capability
 from nwcore.adapters.name_status import OsNameStatus
+from nwcore.adapters.windows_nt import FILE_ATTRIBUTE_REPARSE_POINT
+from nwcore.domain.platform.folder_kind import FolderKind
 from nwcore.paths.component_fact import ComponentFact
 from nwcore.paths.file_identity import file_identity, same_file
 from nwcore.paths.path_flavour import on_windows
@@ -24,10 +27,6 @@ from nwcore.paths.windows_facts import WindowsFacts
 
 if TYPE_CHECKING:
     from nwcore.ports.name_status_port import NameStatusPort
-
-
-# FILE_ATTRIBUTE_REPARSE_POINT: a symbolic link, junction or mount point (Windows documents the value 0x400).
-FILE_ATTRIBUTE_REPARSE_POINT = 0x400
 
 
 def _path_flag():
@@ -42,8 +41,8 @@ def _no_follow():
 
 
 def _descriptor_walk_supported():
-    """Whether a name can be opened relative to a directory descriptor without following a symlink."""
-    return hasattr(os, "O_NOFOLLOW") and os.open in os.supports_dir_fd
+    """Whether a name can be opened relative to a directory descriptor without following a symlink: the one platform decision."""
+    return host_capability().folder is FolderKind.DESCRIPTORS
 
 
 _BY_ERRNO = {

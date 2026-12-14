@@ -10,6 +10,30 @@ is established, found during current work, is fixed in place in the current
 lane instead: regression test observed RED, fix, GREEN, one commit, covered by
 that Request's review and CI (`nw-auto` recovery table). No separate Request.
 
+## Known cause, found outside a Request: the short path
+
+Use the short path only when all three are true, and write the evidence of each in the commit body:
+1. The cause is shown: the file and line, and the public observation that fails because of it.
+2. The correction is known and is one change.
+3. The correction changes no public output and no contract that other code relies on. A shared test fixture, a
+   configuration key, a gate, and the words of a command are contracts.
+
+If one is false, or the work shows that the cause is another, stop and use the full route below.
+
+The short path keeps four things:
+- The regression test, observed RED on the original source before the fix. Never infer that source from HEAD after it.
+- The correction and the GREEN of the touched area, in one `fix(...)` commit. The body states the cause, the RED command
+  and the GREEN command.
+- One independent review of that diff by the installed reviewer, through the nwdes review verbs. Its packet holds the
+  diff, the cause, and the RED and GREEN results.
+- CI.
+
+It does not use the Product Owner, the architect, the expectations or the examination, unless the correction changes
+what a user sees. A change of documentation or comments only needs none of this: the root commits it directly.
+Write on the card the minutes from the observed RED to the review verdict, so that the path is measured, not assumed.
+
+## Full route: the cause is not yet shown
+
 Before authoring regression tests or changing code, load `nw-auto` and report
 the affected project's existing test baseline to the user as required by its
 visible-baseline rule. A broken setup is not the bug's intentional RED.

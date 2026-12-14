@@ -8,6 +8,9 @@ document folders: the kind folders themselves are rows of the location table, ne
 LANES_ROOT = "lanes.root"
 LANES_TRUNK = "lanes.trunk"
 LANES_DISPOSABLE = "lanes.disposable"
+# The most lanes that may be open at once; one more open at or above it needs the human's words. Default 4 (ruling D1).
+LANES_OPEN_LIMIT = "lanes.open_limit"
+LANES_OPEN_LIMIT_DEFAULT = 4
 ADR_DIRECTORY = "adr.directory"
 DOCUMENTS_ROOT = "documents.root"
 DOCUMENTS_ROOT_DEFAULT = "docs"

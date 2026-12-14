@@ -24,6 +24,7 @@ from nwcore.text.fence import fenced, fenced_diff, fenced_exact
 from nwcore.text.inline_code import inline
 from nwdes import handoff as model
 from nwdes.configuration.examine_workspace import WINDOWS_GUARANTEE
+from nwdes.projection.setup_words import setup_words
 from nwdes.projection.specs import REVIEW_RECORDS
 
 
@@ -216,6 +217,15 @@ def examine_expectations(
     )
 
 
+def _gathering(setup) -> str:
+    """The clause that says how evidence is gathered: the probe, the declared suites, or nothing."""
+    if setup.commands:
+        return " and gather evidence with nwdes examine probe"
+    if setup.suites:
+        return " and gather evidence with nwdes examine suite"
+    return ""
+
+
 def examine_workspace(
     view: Mapping[str, Any], pick: str, spec: Any, context: RenderContext
 ) -> str:
@@ -226,16 +236,14 @@ def examine_workspace(
     return (
         workspace.path + "\n"
         "The examiner gathers its own observations here. Read public documents with "
-        "nwdes examine read and gather evidence with nwdes examine probe. Record each "
+        "nwdes examine read" + _gathering(workspace.setup) + ". Record each "
         "observation through the generated examination recording verbs before citing it.\n"
         "Public projection index:\n"
         + "".join("- " + name + "\n" for name in workspace.index)
         + "Read: nwdes examine read --workspace "
         + quoted
         + " [PATH]\n"
-        + "Probe: nwdes examine probe --workspace "
-        + quoted
-        + " -- COMMAND ARGS\n"
+        + setup_words(quoted, workspace.setup)
         + (
             ("Windows guarantee: " + WINDOWS_GUARANTEE + "\n")
             if workspace.flavour is PathFlavour.WINDOWS

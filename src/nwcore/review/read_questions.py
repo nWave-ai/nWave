@@ -60,6 +60,23 @@ def read_questions(document: Mapping[str, Any]) -> Built[QuestionCatalog] | Refu
     )
 
 
+def read_question_rows(
+    document: Mapping[str, Any],
+) -> Built[tuple[QuestionRow, ...]] | Refused:
+    """The rows of one decoded rows document that holds a questions table only: the row reads and the cross-checks of read_questions
+    that concern rows (unique ids, gates that name a row, voice, locator form). Pure: the decoded document goes in, the rows or the
+    refusal comes out. A document of another shape is refused with the same defects read_questions would give for its questions."""
+    defects: list[Defect] = []
+    rows = _read_table(document, "questions", QuestionRow, defects)
+    defects.extend(_repeated(tuple(row.id for row in rows), "questions", "id"))
+    defects.extend(_unknown_gates(rows))
+    defects.extend(_voice_defects(rows))
+    defects.extend(_locator_defects(rows))
+    if defects:
+        return Refused(Refusal(defects[0], tuple(defects[1:])))
+    return Built(tuple(rows))
+
+
 def _header_coverage_defects(headers: list) -> list[Defect]:
     """Every list has exactly one header: a list with none is unexplained, a list with two leaves the choice to the renderer."""
     defects: list[Defect] = []

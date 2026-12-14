@@ -5,9 +5,13 @@ named by its row of the location table."""
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from nwexpress.configuration.locations import LOCATIONS
+
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _named(row: str) -> str:
@@ -27,6 +31,7 @@ class Workspace:
         self.strategy_path = state / _named("git.private.nwexpress.strategy")
         self.baseline_path = state / _named("git.private.nwexpress.baseline")
         self.kit_record_path = state / _named("git.private.nwexpress.kit_record")
+        self.pack_directory = state / _named("git.private.nwexpress.pack")
         self.kit_directory = directory / "kit"
         self.kit_skills_directory = self.kit_directory / "skills"
         self.review_path = state / _named("git.private.nwexpress.review")

@@ -179,6 +179,7 @@ class Recorder:
             self._how,
             home,
             self._carry,
+            _clock,
             replaying=replaying,
         )
 

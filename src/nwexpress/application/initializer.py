@@ -73,13 +73,15 @@ class Initializer:
     def __init__(self, how: HowLine) -> None:
         self._how = how
 
-    def prepare(
+    def prepare(  # noqa: PLR0913
         self,
         schema_source: Path,
         workspace: Workspace,
         *,
         skills_source: Path,
         commit: str | None,
+        plugin: dict[str, str] | None = None,
+        pack_files: dict[str, bytes] | None = None,
     ) -> PreparedInit:
         """Every refusal of init: checks the workspace, reads and kits the schema. Writes nothing."""
         init_how = self._how.command(
@@ -125,6 +127,8 @@ class Initializer:
                         ),
                     ),
                     commit=commit,
+                    plugin=plugin,
+                    pack_files=pack_files,
                 )
             )
         except Refusal as refusal:

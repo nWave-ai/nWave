@@ -8,3 +8,4 @@ class Configuration:
     trunk: str
     layout: str
     store_directory: str
+    open_limit: int

@@ -10,3 +10,5 @@ REQUEST_DOMAINS = "request.domains"
 STATE_STRATEGY = "state.strategy"
 SKILLS_DIRECTORY = "skills.directory"
 PROSE_ROOTS = "prose.roots"
+# The plugins in effect for a project: the one top-level key nwexpress and nwave-ai share through the shared reader and writer.
+PLUGINS = "plugins"

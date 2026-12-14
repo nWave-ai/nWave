@@ -81,6 +81,7 @@ class KitRecord:
     fingerprint: str
     parts: Mapping[str, str]
     commit: str | None
+    plugin: Mapping[str, str] | None = None
 
     @classmethod
     def from_mapping(cls, data: Any) -> KitRecord:
@@ -91,15 +92,34 @@ class KitRecord:
         commit = data.get("commit")
         if not _is_digest(fingerprint):
             raise cls._refuse("its 'fingerprint' is not a sha256 digest")
-        if not isinstance(parts, dict) or set(parts) != set(PART_NAMES):
+        if not isinstance(parts, dict) or not set(PART_NAMES) <= set(parts):
+            raise cls._refuse(f"its 'parts' do not name {', '.join(PART_NAMES)}")
+        extra = set(parts) - set(PART_NAMES)
+        if len(extra) > 1:
             raise cls._refuse(
-                f"its 'parts' do not name exactly {', '.join(PART_NAMES)}"
+                "its 'parts' name more than one part beyond the base parts"
             )
-        if not all(_is_digest(parts[name]) for name in PART_NAMES):
+        if not all(_is_digest(parts[name]) for name in parts):
             raise cls._refuse("one of its 'parts' is not a sha256 digest")
         if commit is not None and not isinstance(commit, str):
             raise cls._refuse("its 'commit' is neither a string nor null")
-        return cls(fingerprint=fingerprint, parts=dict(parts), commit=commit)
+        plugin = data.get("plugin")
+        if plugin is not None and not (
+            isinstance(plugin, dict)
+            and set(plugin) == {"name", "version"}
+            and all(isinstance(value, str) for value in plugin.values())
+        ):
+            raise cls._refuse("its 'plugin' is neither null nor a name and a version")
+        if (plugin is None) != (len(extra) == 0):
+            raise cls._refuse(
+                "its 'parts' and its 'plugin' disagree: a plugin run names exactly one part beyond the base parts, a base run none"
+            )
+        return cls(
+            fingerprint=fingerprint,
+            parts=dict(parts),
+            commit=commit,
+            plugin=dict(plugin) if plugin is not None else None,
+        )
 
     @staticmethod
     def _refuse(problem: str) -> Refusal:
@@ -110,11 +130,17 @@ class KitRecord:
         )
 
     def to_mapping(self) -> dict[str, Any]:
-        return {
+        mapping: dict[str, Any] = {
             "fingerprint": self.fingerprint,
-            "parts": {name: self.parts[name] for name in PART_NAMES},
+            "parts": {
+                name: self.parts[name]
+                for name in (*PART_NAMES, *sorted(set(self.parts) - set(PART_NAMES)))
+            },
             "commit": self.commit,
         }
+        if self.plugin is not None:
+            mapping["plugin"] = dict(self.plugin)
+        return mapping
 
     def describe(self) -> str:
         return f"kit: {self.fingerprint} commit: {self.commit or 'none'}"

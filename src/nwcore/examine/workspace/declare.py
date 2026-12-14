@@ -50,7 +50,12 @@ def declare(manifests, wording: ExamineWording, path_problem):
             else checked(None, (_no_declaration(wording),))
         )
     neutral = neutral_declaration(explicit, wording, path_problem)
-    if isinstance(neutral, Refused) or console is None or not console.value.commands:
+    if (
+        isinstance(neutral, Refused)
+        or console is None
+        or not console.value.commands
+        or not neutral.value.commands
+    ):
         return neutral
     if {command.name for command in console.value.commands} == {
         command.name for command in neutral.value.commands

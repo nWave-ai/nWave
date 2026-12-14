@@ -62,7 +62,7 @@ class AcceptanceDomains:
             refusal_id=RefusalId.CHECK_FAILED,
             what=f"{len(open_sentences)} acceptance sentence(s) say every, all, each, any, never, always, none or whole without a domain: {named}",
             why="such a sentence covers a set of cases, and a reviewer who does not know the set widens it, so each widening is another review round; the set named in the sentence is the domain, and a case outside it is judged against the sentence and the repair scope",
-            how=f"write the set in each sentence as [domain: ...], for example 'Every refusal states WHAT [domain: the refusals listed in design.md]', then run the request command again: {example}",
+            how=f"write the set in each sentence as [domain: ...], for example 'Every refusal states WHAT [domain: the refusals listed in design.md]'; a sentence ends at a full stop or at the end of a line, so keep the tag on the line of the word and not on the next one; then run the request command again: {example}",
             opt_out=opt_out_sentence(REQUEST_DOMAINS),
         )
 

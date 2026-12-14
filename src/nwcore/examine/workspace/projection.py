@@ -37,5 +37,6 @@ def public_projection(files, declared, candidate, executables, wording: ExamineW
             value.commands,
             value.package_parents,
             value.build,
+            value.suites,
         )
     )

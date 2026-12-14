@@ -1,5 +1,7 @@
 """Driving CLI: decode inputs, call the pure core, enact declared output plans."""
 
+from __future__ import annotations
+
 import os
 import shlex
 import sys
@@ -7,6 +9,7 @@ import time
 from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
+from typing import TYPE_CHECKING
 
 from nwcore.adapters.digest.content_digest import (
     content_digest,
@@ -36,16 +39,7 @@ from nwcore.review.render_questions import question_line
 from nwcore.review.review_findings import review_findings
 from nwcore.review.review_rounds import ReviewRounds
 from nwcore.review.verdict_outcome import verdict_outcome
-from nwdes import (
-    class_decision_gate,
-    commits,
-    drafts,
-    grammar,
-    handoff,
-    jev_access,
-    packets,
-    prompts,
-)
+from nwdes import grammar
 from nwdes.configuration import keys
 from nwdes.configuration.locations import LOCATIONS
 from nwdes.configuration.verb_reads import role_reads
@@ -56,53 +50,9 @@ from nwdes.destinations import (
     pages_enabled,
     resolve,
 )
-from nwdes.shell import (
-    examine_acceptance,
-    grammar_catalog,
-    probe,
-    review_round,
-    rewalk_round,
-)
-from nwdes.shell import parser as _parser_module
-from nwdes.shell.adr_verb import _adr
-from nwdes.shell.approval_gate import (
-    _approval_identities,
-    _judged_paths,
-    _oracle_files,
-    _refuse_changed_oracle,
-    _refuse_committed_oracles,
-    _refuse_live_identities,
-)
-from nwdes.shell.asset_tree import decode_utf8, read_asset
-from nwdes.shell.commit_verb import (
-    _commit,
-    _discard_workspace,
-    _examine_limits,
-    _publish_role_close,
-    _published_decision,
-    _reported_close,
-    _retire_workspaces,
-    _stale_candidate,
-)
-from nwdes.shell.document_content_verb import _document_content
-from nwdes.shell.document_verb import (
-    _acceptance_context,
-    _delta,
-    _document,
-    _scope_flag,
-    _work_size,
-)
-from nwdes.shell.filesystem import (
-    check_paths,
-    read_file,
-    remove_paths,
-    write_outputs,
-)
-from nwdes.shell.git import (
-    _status_entries,
-)
-from nwdes.shell.lane_verb import _lane
-from nwdes.shell.measure_verb import _measure
+from nwdes.shell import grammar_catalog
+from nwdes.shell.deferred_module import DeferredModule, deferred_function
+from nwdes.shell.examine_context import ExamineContext
 from nwdes.shell.ports import (
     AssetMissing,
     AssetUnreadable,
@@ -111,34 +61,110 @@ from nwdes.shell.ports import (
     Missing,
     Unreadable,
 )
-from nwdes.shell.verb_support import (
-    _commit_failure,
-    _commit_git,
-    _commit_locations,
-    _commit_lock,
-    _consent_tiers,
-    _declared_brief,
-    _declared_entry,
-    _declared_jev,
-    _document_ports,
-    _emit,
-    _examination_failure,
-    _handoff_scope,
-    _inspection_failure,
-    _installed_root,
-    _pinned_ports,
-    _read_handoff_diff,
-    _read_inputs,
-    _recorded_scope,
-    _refusal,
-    _resolve_destinations,
-    _review_git,
-    _role_effect_failure,
-    _role_values,
-    _RoleInputs,
-    repository_path,
+
+
+if TYPE_CHECKING:
+    from nwdes.shell.verb_support import _RoleInputs
+
+# The verb and shared modules load on the first read of a name they bind: help reads none of them (t-1142).
+class_decision_gate = DeferredModule("nwdes.class_decision_gate")
+commits = DeferredModule("nwdes.commits")
+drafts = DeferredModule("nwdes.drafts")
+handoff = DeferredModule("nwdes.handoff")
+jev_access = DeferredModule("nwdes.jev_access")
+packets = DeferredModule("nwdes.packets")
+prompts = DeferredModule("nwdes.prompts")
+examine_acceptance = DeferredModule("nwdes.shell.examine_acceptance")
+probe = DeferredModule("nwdes.shell.probe")
+review_round = DeferredModule("nwdes.shell.review_round")
+rewalk_round = DeferredModule("nwdes.shell.rewalk_round")
+_parser_module = DeferredModule("nwdes.shell.parser")
+
+_adr = deferred_function("nwdes.shell.adr_verb", "_adr")
+_lane = deferred_function("nwdes.shell.lane_verb", "_lane")
+_measure = deferred_function("nwdes.shell.measure_verb", "_measure")
+_work_set = deferred_function("nwdes.shell.work_verb", "_work_set")
+_document_content = deferred_function(
+    "nwdes.shell.document_content_verb", "_document_content"
 )
-from nwdes.shell.work_verb import _work_set
+_acceptance_context = deferred_function(
+    "nwdes.shell.document_verb", "_acceptance_context"
+)
+_delta = deferred_function("nwdes.shell.document_verb", "_delta")
+_document = deferred_function("nwdes.shell.document_verb", "_document")
+_scope_flag = deferred_function("nwdes.shell.document_verb", "_scope_flag")
+_work_size = deferred_function("nwdes.shell.document_verb", "_work_size")
+_commit = deferred_function("nwdes.shell.commit_verb", "_commit")
+_discard_workspace = deferred_function("nwdes.shell.commit_verb", "_discard_workspace")
+_examine_limits = deferred_function("nwdes.shell.commit_verb", "_examine_limits")
+_publish_role_close = deferred_function(
+    "nwdes.shell.commit_verb", "_publish_role_close"
+)
+_published_decision = deferred_function(
+    "nwdes.shell.commit_verb", "_published_decision"
+)
+_reported_close = deferred_function("nwdes.shell.commit_verb", "_reported_close")
+_retire_workspaces = deferred_function("nwdes.shell.commit_verb", "_retire_workspaces")
+_stale_candidate = deferred_function("nwdes.shell.commit_verb", "_stale_candidate")
+_approval_identities = deferred_function(
+    "nwdes.shell.approval_gate", "_approval_identities"
+)
+_judged_paths = deferred_function("nwdes.shell.approval_gate", "_judged_paths")
+_oracle_files = deferred_function("nwdes.shell.approval_gate", "_oracle_files")
+_refuse_changed_oracle = deferred_function(
+    "nwdes.shell.approval_gate", "_refuse_changed_oracle"
+)
+_refuse_committed_oracles = deferred_function(
+    "nwdes.shell.approval_gate", "_refuse_committed_oracles"
+)
+_refuse_live_identities = deferred_function(
+    "nwdes.shell.approval_gate", "_refuse_live_identities"
+)
+unverified_oracle_lines = deferred_function(
+    "nwdes.shell.approval_gate", "unverified_oracle_lines"
+)
+unverified_packet_lines = deferred_function(
+    "nwdes.shell.approval_gate", "unverified_packet_lines"
+)
+decode_utf8 = deferred_function("nwdes.shell.asset_tree", "decode_utf8")
+read_asset = deferred_function("nwdes.shell.asset_tree", "read_asset")
+check_paths = deferred_function("nwdes.shell.filesystem", "check_paths")
+read_file = deferred_function("nwdes.shell.filesystem", "read_file")
+remove_paths = deferred_function("nwdes.shell.filesystem", "remove_paths")
+write_outputs = deferred_function("nwdes.shell.filesystem", "write_outputs")
+_status_entries = deferred_function("nwdes.shell.git", "_status_entries")
+_commit_failure = deferred_function("nwdes.shell.verb_support", "_commit_failure")
+_commit_git = deferred_function("nwdes.shell.verb_support", "_commit_git")
+_commit_locations = deferred_function("nwdes.shell.verb_support", "_commit_locations")
+_commit_lock = deferred_function("nwdes.shell.verb_support", "_commit_lock")
+_consent_tiers = deferred_function("nwdes.shell.verb_support", "_consent_tiers")
+_declared_brief = deferred_function("nwdes.shell.verb_support", "_declared_brief")
+_declared_entry = deferred_function("nwdes.shell.verb_support", "_declared_entry")
+_declared_jev = deferred_function("nwdes.shell.verb_support", "_declared_jev")
+_document_ports = deferred_function("nwdes.shell.verb_support", "_document_ports")
+_emit = deferred_function("nwdes.shell.verb_support", "_emit")
+_examination_failure = deferred_function(
+    "nwdes.shell.verb_support", "_examination_failure"
+)
+_handoff_scope = deferred_function("nwdes.shell.verb_support", "_handoff_scope")
+_inspection_failure = deferred_function(
+    "nwdes.shell.verb_support", "_inspection_failure"
+)
+_installed_root = deferred_function("nwdes.shell.verb_support", "_installed_root")
+_pinned_ports = deferred_function("nwdes.shell.verb_support", "_pinned_ports")
+_read_handoff_diff = deferred_function("nwdes.shell.verb_support", "_read_handoff_diff")
+_read_inputs = deferred_function("nwdes.shell.verb_support", "_read_inputs")
+_recorded_scope = deferred_function("nwdes.shell.verb_support", "_recorded_scope")
+_refusal = deferred_function("nwdes.shell.verb_support", "_refusal")
+_resolve_destinations = deferred_function(
+    "nwdes.shell.verb_support", "_resolve_destinations"
+)
+_review_git = deferred_function("nwdes.shell.verb_support", "_review_git")
+_role_effect_failure = deferred_function(
+    "nwdes.shell.verb_support", "_role_effect_failure"
+)
+_role_values = deferred_function("nwdes.shell.verb_support", "_role_values")
+repository_path = deferred_function("nwdes.shell.verb_support", "repository_path")
 
 
 def bound_grammar():
@@ -555,7 +581,26 @@ def _packet(args):
             return _refusal(asked.defects)
         text += _review_round_text(asked.value)
     sys.stdout.write(text)
+    if prepared.value.kind in (packets.PacketKind.Review, packets.PacketKind.Examine):
+        for line in unverified_packet_lines(args.repo_root, args.handoff, previous):
+            sys.stderr.write(line + "\n")
     return 0
+
+
+def _unverified_oracle_lines(args, scope, kind):
+    """The COULD NOT VERIFY lines a craft close or a candidate close prints for each oracle no review compared (t-1133)."""
+    if kind == "craft" and args.slice is not None:
+        slices = (args.slice,)
+    elif kind == "review" and drafts.candidate_scope(scope.key.scope):
+        slices = None
+    else:
+        return ()
+    inspected = (
+        handoff.inspect_handoff(scope.handoff_bytes)
+        if isinstance(scope.handoff_bytes, bytes)
+        else None
+    )
+    return unverified_oracle_lines(args.repo_root, scope.directory, inspected, slices)
 
 
 def _review_round_text(asked):
@@ -619,7 +664,9 @@ def _examination_workspace(root, handoff, level=None, owner_decision=None):
     )
     if refused is not None:
         return refused
-    return probe.materialize(root, locations.value.workspaces, handoff)
+    return probe.materialize(
+        root, locations.value.workspaces, handoff, ExamineContext(os.environ)
+    )
 
 
 def _review_subject(tokens):
@@ -647,6 +694,14 @@ def _slice_required(arguments):
                 for argument in command.arguments
             )
     return False
+
+
+def _examination_arguments(args):
+    """What an examination action takes after the workspace: the host's approve verb takes its suite and the person's word, the
+    others the arguments they were given."""
+    if args.examination_action == "approve":
+        return [args.suite, args.by]
+    return args.arguments
 
 
 def _not_examined_spelling(argv):
@@ -740,7 +795,7 @@ def main(argv=None):
     if getattr(args, "examination_action", None):
         if any(
             token == "--slice" or token.startswith("--slice=")
-            for token in args.arguments
+            for token in _examination_arguments(args)
         ) and not (
             args.examination_action == "probe" and _slice_required(args.arguments)
         ):
@@ -756,14 +811,21 @@ def main(argv=None):
                     ),
                 )
             )
+        records = None
+        if args.examination_action in ("suite", "approve"):
+            located = _commit_locations(args.repo_root)
+            if isinstance(located, Refused):
+                return _examination_failure(located)
+            records = located.value.workspaces
         result = probe.run(
             args.repo_root,
             args.workspace,
             args.examination_action,
-            args.arguments,
+            _examination_arguments(args),
+            ExamineContext(os.environ, records, sys.stdin.isatty()),
         )
         return _examination_failure(result) if isinstance(result, Refused) else result
-    if args.verb == "document" and args.action in ("write", "read"):
+    if args.verb == "document" and args.action in ("write", "read", "locate"):
         return _document_content(args)
     handler = find_handler(args.verb, _verb_table())
     if handler is not None:
@@ -1611,6 +1673,8 @@ def _record_draft(name, values, args, ports, scope: _DraftScope):
             print(examination_text)
         if owner_notice:
             print(owner_notice)
+        for line in _unverified_oracle_lines(args, scope, kind):
+            print(line, file=sys.stderr)
         return 0
     else:
         previous = None

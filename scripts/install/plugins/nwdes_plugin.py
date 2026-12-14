@@ -3,6 +3,10 @@
 import subprocess
 import sys
 
+from ..cold_start_limits import (
+    COLD_START_PROBE_TIMEOUT_SECONDS,
+    cold_start_timeout_text,
+)
 from .base import InstallationPlugin, InstallContext, PluginResult
 
 
@@ -20,7 +24,7 @@ class NwdesPlugin(InstallationPlugin):
             result = subprocess.run(
                 command,
                 stdin=subprocess.DEVNULL,
-                timeout=10,
+                timeout=COLD_START_PROBE_TIMEOUT_SECONDS,
                 capture_output=True,
                 text=True,
                 check=False,
@@ -30,11 +34,7 @@ class NwdesPlugin(InstallationPlugin):
             if isinstance(stderr, bytes):
                 stderr = stderr.decode("utf-8", errors="replace")
             detail = f" stderr: {stderr.rstrip()}" if stderr.rstrip() else ""
-            message = (
-                f"WHAT: {' '.join(command)} timed out after 10 s.\n"
-                f"WHY: The probe did not finish within 10 seconds.{detail}\n"
-                "HOW: Run the installer with an interpreter that can complete nwdes --help."
-            )
+            message = cold_start_timeout_text(" ".join(command), detail)
             return PluginResult(False, self.name, message, errors=[message])
         except OSError as error:
             message = (

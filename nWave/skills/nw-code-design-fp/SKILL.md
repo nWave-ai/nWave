@@ -29,7 +29,7 @@ ORM/persistence mapping, language idioms) stay in `nw-fp-algebra-driven-design`,
 Same shape as the Polyglot Adapter Matrix `nw-test-design-mandates-layered-mechanics`
 already uses for PBT bindings — one row per target language, resolved from the
 contract's own target evidence, never guessed. A language NOT in this table has
-no dedicated FP-idiom skill: load this catalog and `nw-fp-domain-modeling` alone
+no dedicated FP-idiom skill: read this catalog and `~/.claude/skills/nw-fp-domain-modeling/SKILL.md` alone
 (both are language-agnostic) rather than silently substituting a listed
 language's skill — the wrong language's idioms are worse than none.
 
@@ -259,10 +259,10 @@ rawInput
 
 Apply the architectural and contract test rules of `nw-code-design-oo` (section 7) to the pure core and its effect shell, over the laws listed in `nw-design` (architectural and contract test applicability): effects stay in the shell, the core stays pure, and the layout law of `nw-code-craftsmanship` holds.
 
-## Cross-cutting invariants (load them — they are not restated here)
+## Cross-cutting invariants (read them — they are not restated here)
 
 Paradigm- and role-independent rules live in ONE shipped home: `nw-cross-cutting-invariants`.
-Load it alongside this skill and honour these clauses by id — they are NOT duplicated here:
+Read `~/.claude/skills/nw-cross-cutting-invariants/SKILL.md` alongside this skill and honour these clauses by id — they are NOT duplicated here:
 
 - `data:consumer-known-before-produced` — a datum is produced only because a named consumer
   reads it, and you must name the JOIN KEY it will be related on. No reader, or no key → the

@@ -12,14 +12,14 @@ File and folder placement of test files follows the File layout section of nw-co
 
 ## Port-to-Port Testing (ALL test levels)
 
-Acceptance and unit tests enter through a declared public driving port and assert public outcomes. Adapter integration tests exercise the real adapter against infrastructure through its port contract.
+Acceptance scenarios (the normal test) and the rare unit test enter through a declared public driving port and assert public outcomes. Adapter integration tests exercise the real adapter against infrastructure through its port contract.
 Private entities, value objects and domain services are exercised indirectly. A declared public constructor or domain function is itself a driving port; its public contract may be tested directly.
 
 - **Acceptance test**: enters from application service driving port, asserts at driven port boundary (port-to-port)
-- **Unit test**: enters from domain function driving port (pure function public API), asserts on return value (port-to-port at domain scope)
+- **Unit test (very rare, written reason)**: enters from domain function driving port (pure function public API), asserts on return value (port-to-port at domain scope)
 - **Integration test**: verifies adapter correctly implements port contract against real infrastructure (adapter-to-port, NOT port-to-port). Tests the bridge between infrastructure and port.
 
-Unit tests are NOT "isolated object tests." They are port-to-port at a smaller scope. The driving port for a pure domain function IS the function's public signature.
+A unit test, where one is justified, is NOT an "isolated object test." It is port-to-port at a smaller scope. The driving port for a pure domain function IS the function's public signature.
 
 Flow: Driving Port -> Application -> Domain -> Driven Port (mocked)
 

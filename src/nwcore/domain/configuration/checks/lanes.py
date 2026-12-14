@@ -47,6 +47,17 @@ def pattern_list(value: object, _limit: object = None):
     return Built(tuple(value))
 
 
+def open_limit_check(value: object, _limit: object = None):
+    """The most lanes that may be open at once: a whole number of at least 1, never a bool, a float or a text."""
+    if not (type(value) is int and value >= 1):
+        return refuse(
+            "ConfigurationMalformed",
+            "The open limit is the number of lanes that may be open at once, a whole number of at least 1.",
+            "Set {key} in {source} to a whole number of at least 1, such as 4.",
+        )
+    return Built(value)
+
+
 def lanes_root_check(value: object, _limit: object = None):
     """The value of lanes.root when it is a folder path under the repository, or the defect that refuses it."""
     try:

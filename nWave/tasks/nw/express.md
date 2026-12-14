@@ -20,16 +20,14 @@ before code. The executor orchestrates its own delivery, its review cycle includ
 1. Find the tool: `command -v nwexpress`. If it is missing: WHAT, the tool is not
    installed for this machine; WHY, the nWave installation does not provide it on
    the PATH; HOW, reinstall nWave with pip, open a new shell and check again.
-2. Workspace: pick a new directory under `$HOME/.cache/nwave/nwexpress-runs/`. Never
-   create it inside the project. The request file goes there too, written in step 4.
-3. From the project root (git on the PATH; the pre-feature baseline is the commit
-   at `HEAD`), run `nwexpress init --workspace <dir> --mode <mode>`. It uses the shipped
+2. Lane: from the project root, open the delivery lane for the feature with the base at HEAD (`nwexpress lane open --help` lists its options). It makes the git worktree `<project root>/lanes/<name>` on the branch `lane/<name>`; the run record of the delivery lives under the git folder of that worktree, never in the project tree. The request file is written into the lane in step 4.
+3. From inside the lane (git on the PATH; the pre-feature baseline is the commit the lane was opened at), run `nwexpress init` for the feature with the run's mode (`nwexpress init --help` lists the options). It uses the shipped
    current schema, so it needs no schema name or path.
    Before step 4, prepare the acceptance sentences. For every output a sentence promises that the base already produces (refusal text, bytes, a count, an order), run the command on the base commit and put the command and its output in the request file: a path that was only read is not feasible yet. An output the change creates is an expected result: the sentence names the check that observes it after the implementation. A sentence with "every", "any" or "never" states its closed domain (a finite list, a generator with bounds, or a law with its scope) and its check. A slice of pure functions carries the totality clause: each bound public entry point, each argument position and a named list of hostile objects (raising `__eq__`, `__hash__`, `__repr__`, huge integer, recursive list, `None`) return a decision and never raise. Name the contract folders to run once before READY from `nwave-ai tests select` on the touched paths; templates select the bundle-size and legacy-fixture tests.
-4. Write the request file with `nwexpress request --workspace <dir> --card <id> --title <title> --problem <file> --acceptance <file> --scratch <folder>`.
-   Add `--deliver <file>` and `--decisions <file>` when the request has them; `-` reads one section from stdin.
+4. From the lane, write the request file with `nwexpress request` for the feature (`nwexpress request --help` lists its sections and checks).
+   `nwexpress request --help` names its optional sections; `-` reads one section from stdin.
    Put the specifics in it, never retype the standing block: the verb writes it from its one template.
-   `nwexpress request --help` lists its checks. Then run `nwexpress prompt --workspace <dir> --root <project root> --request <file> --mode <mode>`.
+   The verb writes REQUEST.md into the feature folder of the lane and prints its path. Then, from the lane, run `nwexpress prompt` for the feature with that file and the run's mode (`nwexpress prompt --help` lists the options): a verb that writes the run record refuses a root that is not the lane.
    It prints the executor prompt. Keep specifics in the request file, not in the prompt.
 5. Give the printed text, unchanged, to ONE executor agent: the nWave crafter
    agent, or the functional crafter when the project paradigm is functional.
@@ -37,8 +35,7 @@ before code. The executor orchestrates its own delivery, its review cycle includ
    printed text is allowed, because the bytes stay identical. Any other change is not
    allowed: no summary, no shortened line, no replaced block and no added note, because
    the executor works only from the exact text the template renders.
-6. The executor records its steps with `nwexpress`. `nwexpress status --workspace <dir>`
-   shows progress; `nwexpress document --kind summary --workspace <dir>` renders the summary, prints it and writes it into the feature folder of the lane as `nwexpress/summary.md`. Commit that file with the change: `lane integrate` refuses an untracked file.
+6. The executor records its steps with `nwexpress`; `nwexpress status` shows progress. `nwexpress document` renders the summary, which it writes into the feature folder of the lane as `nwexpress/summary.md`; commit that file with the change, as `lane integrate` refuses an untracked file. `nwexpress document --help` names the kind that gives the summary.
 7. Wait for one result from the executor: a merge-ready report (lane, candidate identity, rounds, one line) or a decision that needs the owner. Meanwhile the independent reviewer and, where the size is examined, the examiner talk directly to the executor, and while a review is open, the executor does not edit the lane.
 
 ## Readable output (interactive mode only)
@@ -63,7 +60,7 @@ the id. Run no second round. The documentarist presents decisions; it records no
 
 ## Sizes and pauses
 
-A delivery declares its size before its first record: `nwexpress work set --workspace <dir> --size S|M|L --why '<one sentence>'`. The size decides which steps are due, and `nwexpress status` shows the size and the steps it skips.
+A delivery declares its size before its first record: `nwexpress work set --feature <name> --repo-root <lane> --size S|M|L --why '<one sentence>'`. The size decides which steps are due, and `nwexpress status` shows the size and the steps it skips.
 
 | Size | Steps due |
 | --- | --- |
@@ -77,7 +74,7 @@ A workspace made from a schema without sizes has every step due, `size` is refus
 
 ## Interactive mode
 
-Interactive mode asks the person at pauses only: size M after oracle and design, size L after oracle, design, craft and examine, and size S never. While the workspace waits, `nwexpress status` prints `awaiting person after '<step>': <question>`, and no record of the next step is accepted until the person answers with `nwexpress answer --workspace <dir> --author <id> --text '<answer>'`. The answer keeps its text and the id of the person who gave it. Give each question to the person in one message: context, your recommendation, the options each with its consequence, and one direct question, in plain language and without step codes. Steps without a pause go on without stopping. Never answer for the person.
+Interactive mode asks the person at pauses only: size M after oracle and design, size L after oracle, design, craft and examine, and size S never. While the workspace waits, `nwexpress status` prints `awaiting person after '<step>': <question>`, and no record of the next step is accepted until the person answers with `nwexpress answer --feature <name> --repo-root <lane> --author <id> --text '<answer>'`. The answer keeps its text and the id of the person who gave it. Give each question to the person in one message: context, your recommendation, the options each with its consequence, and one direct question, in plain language and without step codes. Steps without a pause go on without stopping. Never answer for the person.
 
 ## Auto mode
 
@@ -85,7 +82,7 @@ No pauses. The executor decides, records each decision and says so.
 
 ## Review: the executor runs the cycle
 
-The executor runs the review cycle itself. When the candidate is committed and clean, it prints the review packet with `nwexpress packet --kind review --workspace <dir> --root <project root>`: the identity of the candidate (the change as it is now), the base commit, the stale steps, any earlier verdict, and the command that records a verdict. It then starts the independent reviewer (agent nw-software-crafter-reviewer), or resumes the same reviewer for a later round, and talks to that reviewer directly. If its harness cannot start an agent, it asks the host once to start the reviewer and then talks to it directly. While a review is open the executor does not edit, commit or record in the lane.
+The executor runs the review cycle itself. When the candidate is committed and clean, it prints the review packet with `nwexpress packet --kind review --feature <name> --repo-root <lane>`: the identity of the candidate (the change as it is now), the base commit, the stale steps, any earlier verdict, and the command that records a verdict. It then starts the independent reviewer (agent nw-software-crafter-reviewer), or resumes the same reviewer for a later round, and talks to that reviewer directly. If its harness cannot start an agent, it asks the host once to start the reviewer and then talks to it directly. While a review is open the executor does not edit, commit or record in the lane.
 
 - The identity is `commit:<hash>` when everything is committed. With uncommitted
   changes, or in a project without git, it is `tree:<digest>`, a digest of the files,

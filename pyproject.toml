@@ -37,7 +37,7 @@ path = "scripts/release/offline_wheelhouse_hook.py"
 
 [project]
 name = "nwave-ai"
-version = "4.11.1"
+version = "4.12.0"
 description = "Modern CLI installer for nwave with rich terminal UI"
 readme = "README.md"
 license = {text = "MIT"}
@@ -179,6 +179,9 @@ code-fact = "codefact.shell.cli:main"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "."]
+# The tests of tests/nwexpress (and a few of tests/nwdes) are classes whose names end in Should. Without this line a run that
+# is not only tests/nwexpress collected none of them (card t-1148, Ale 2026-12-12).
+python_classes = ["Test*", "*Should"]
 # Anchor every collected module under its full rootdir-relative path so
 # importlib mode assigns unique module names. Hyphenated test directories
 # (e.g. plugin-architecture/, skill-restructuring/) cannot form valid dotted
@@ -255,6 +258,7 @@ markers = [
     "polyglot_smoke: Polyglot pilot smoke tests (per-pilot toolchain required: Node/npm for TS, dotnet for C#, cargo for Rust). Skipped automatically when toolchain absent.",
     "probe_test: Tests that exercise substrate probe wiring (opt-out from _silence_probe autouse)",
     "real_disk: Declared exception: a test that needs a real disk, not a RAM folder, because its subject refuses a RAM-backed target (a lane, a worktree). The reason is the marker's argument, e.g. @pytest.mark.real_disk('lane open refuses RAM').",
+    "reviewed_candidate: a nwdes levers test whose delivery starts from the module's reviewed feature (a fork), so its whole-candidate review is recorded once for the module.",
     "retired: Scenario witnessed a mechanism that was deliberately retired (not merely unbuilt) -- see the .feature file's comment block for the removal rationale. Distinct from `skip`/`pending` (unfinished RED scaffold).",
     "slice_01: Slice-01 traceability marker applied as a Python marker (pytest.mark.slice_01).",
     "slow: Expensive tests; skipped unless --run-slow is passed (enforced in tests/conftest.py)",
@@ -476,7 +480,7 @@ line-ending = "auto"
 [tool.commitizen]
 # WARNING: the tool.commitizen.version is tracking the LAST STABLE version and is updated by the pipeline!
 # DON'T TOUCH IT!
-version = "4.11.1"
+version = "4.12.0"
 version_scheme = "pep440"
 version_files = [
     "nWave/VERSION",

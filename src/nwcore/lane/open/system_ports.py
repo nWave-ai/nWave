@@ -334,6 +334,17 @@ class SystemLaneReads:
     def destination_exists(self, destination: Path) -> bool:
         return exact_bool(destination.exists(), "destination answer")
 
+    def counted_lanes(self, trunk: str) -> tuple | LaneRefused:
+        """The worktree and branch facts the open limit counts lanes from, or the refusal that says git could not list them."""
+        try:
+            lane_facts = worktree_git.counted_lane_facts(self._checkout, trunk)
+        except GitHooksError as error:
+            return LaneRefused(
+                RefusalKind.COUNTED_LANES_UNREADABLE,
+                (("error", safe_text(error)),),
+            )
+        return exact_value(lane_facts, tuple, LaneRefused)
+
     def storage_policy(self) -> StoragePolicy | LaneRefused:
         return exact_value(
             self._flavour.storage(self._checkout), StoragePolicy, LaneRefused

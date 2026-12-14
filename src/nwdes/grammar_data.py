@@ -48,6 +48,10 @@ DOCUMENT = MappingProxyType({
             "flag": "--min-free-gib",
             "meaning": "the free space the lane folder volume keeps, in whole GiB; overrides storage.min_free_gib from every configuration tier for this command only; omitted, the configured or default threshold applies",
         }),
+        "lane_authorized_by": MappingProxyType({
+            "flag": "--authorized-by",
+            "meaning": "the human's words that authorize one more lane while lanes.open_limit lanes are already open; required words, not blank, with TEXT; repeated opens keep no words",
+        }),
         "slice": MappingProxyType({
             "flag": "--slice",
             "meaning": "slice identity",
@@ -200,11 +204,105 @@ DOCUMENT = MappingProxyType({
                     "workspace differs from its committed public projection; exit 2",
                 ),
                 (
+                    "ProbeTimedOut",
+                    "the command was still running at its timeout and was ended; a server must be started by the suite itself; exit 2",
+                ),
+                (
                     "InputUnreadable",
                     "git or the interpreter cannot run; exit 1",
                 ),
             ),
             "example": "nwdes examine probe --workspace W -- nwdes --help",
+        }),
+        MappingProxyType({
+            "verb": "examine",
+            "action": "suite",
+            "reads": (
+                "examine.level",
+            ),
+            "help": "Run a suite the project declares in .nwave/examine.json from the repository root; its output is evidence kept in the workspace scratch folder. It stops, and the examiner asks the person through the host, when the suite needs an approval that is not recorded or a variable it is forwarded is not set; the stop counts no examination round.",
+            "arguments": (
+                MappingProxyType({
+                    "flag": "--workspace",
+                    "meaning": "required public examination workspace emitted by the examine prompt",
+                }),
+                MappingProxyType({
+                    "flag": "NAME",
+                    "meaning": "the name of a declared suite",
+                }),
+            ),
+            "refusals": (
+                (
+                    "SuiteRefused",
+                    "the suite is not declared; exit 2",
+                ),
+                (
+                    "SuiteNeedsApproval",
+                    "a person must approve the suite and no approval is recorded for this workspace; stop and ask the person through the host; exit 2",
+                ),
+                (
+                    "SuiteVariablesMissing",
+                    "a variable the suite is forwarded is not set in the caller's environment; only names are shown; stop and ask the person through the host; exit 2",
+                ),
+                (
+                    "SuiteTimedOut",
+                    "the suite was still running at its timeout and was ended; a server must be started by the suite itself; exit 2",
+                ),
+                (
+                    "WorkspaceContaminated",
+                    "workspace differs from its committed public projection; exit 2",
+                ),
+                (
+                    "InputUnreadable",
+                    "git cannot read the candidate, or the suite's program cannot start; exit 1",
+                ),
+            ),
+            "example": "nwdes examine suite --workspace W e2e",
+        }),
+        MappingProxyType({
+            "verb": "examine",
+            "action": "approve",
+            "reads": (
+                "examine.level",
+            ),
+            "help": "Host verb, never the examiner's, and it needs a terminal: record a person's approval of one suite for one examination workspace. The person's own words are kept with the digest of the suite definition approved, so a changed definition needs a new approval.",
+            "arguments": (
+                MappingProxyType({
+                    "flag": "--workspace",
+                    "meaning": "required public examination workspace emitted by the examine prompt",
+                }),
+                MappingProxyType({
+                    "flag": "--suite",
+                    "meaning": "the name of a declared suite that carries an approval text",
+                }),
+                MappingProxyType({
+                    "flag": "--by",
+                    "meaning": "the person's word as one non-empty text naming who approved and why",
+                }),
+            ),
+            "refusals": (
+                (
+                    "SuiteRefused",
+                    "the suite is not declared, or it needs no approval; exit 2",
+                ),
+                (
+                    "SuiteApprovalRefused",
+                    "the command was not started from a terminal, so no person is at the keyboard; exit 2",
+                ),
+                (
+                    "PartInvalid",
+                    "the person's word is empty; exit 2",
+                ),
+                (
+                    "WorkspaceContaminated",
+                    "workspace differs from its committed public projection; exit 2",
+                ),
+                (
+                    "InputUnreadable",
+                    "git cannot read the candidate, or no record names the workspace; exit 1",
+                ),
+            ),
+            "example": "nwdes examine approve --workspace W --suite e2e --by 'Ale: staging funds only'",
         }),
         MappingProxyType({
             "verb": "examine",
@@ -523,6 +621,7 @@ DOCUMENT = MappingProxyType({
             "action": "write",
             "reads": (
                 "documents.root",
+                "documents.protected",
                 "nwdes.directory",
                 "nwdes.feature.directory",
                 "nwdes.epic.directory",
@@ -564,6 +663,7 @@ DOCUMENT = MappingProxyType({
             "action": "read",
             "reads": (
                 "documents.root",
+                "documents.protected",
                 "nwdes.directory",
                 "nwdes.feature.directory",
                 "nwdes.epic.directory",
@@ -595,6 +695,44 @@ DOCUMENT = MappingProxyType({
                 ),
             ),
             "example": "nwdes document read --kind research --name pricing-2026.md",
+        }),
+        MappingProxyType({
+            "verb": "document",
+            "action": "locate",
+            "reads": (
+                "documents.root",
+                "documents.protected",
+                "nwdes.directory",
+                "nwdes.feature.directory",
+                "nwdes.epic.directory",
+                "nwdes.project.directory",
+                "adr.directory",
+                "documents.html",
+            ),
+            "help": "Print the folder one document kind resolves to in this repository, reading and writing no document; a role uses it to find where a kind lives before it reads or writes.",
+            "arguments": (
+                "@root_arguments",
+                MappingProxyType({
+                    "flag": "--epic",
+                    "meaning": "the epic a document of kind epic belongs to; required for that kind and refused for every other kind",
+                }),
+                MappingProxyType({
+                    "flag": "--kind",
+                    "meaning": "the document kind; the kinds are the rows of the location table, and an unknown kind is refused",
+                }),
+            ),
+            "refusals": (
+                "@root_refusals",
+                (
+                    "PartInvalid",
+                    "the kind is not one the location table declares, or the scope the kind needs is not named",
+                ),
+                (
+                    "MissingFact",
+                    "the feature or epic identity a scoped kind needs is absent",
+                ),
+            ),
+            "example": "nwdes document locate --kind research",
         }),
         MappingProxyType({
             "verb": "delta",
@@ -738,15 +876,21 @@ DOCUMENT = MappingProxyType({
                 "lanes.root",
                 "lanes.trunk",
                 "lanes.disposable",
+                "lanes.open_limit",
                 "adr.directory",
             ),
-            "help": "Open a feature worktree at trunk under lanes.root (default lanes), or report its existing lane; then print the live lanes. Refuses when the volume has less free space than storage.min_free_gib, or than --min-free-gib when that flag is given. For a swarm, open one lane per feature; each lane is driven by one orchestrator and the root alone writes the trunk (skill nw-swarm).",
+            "help": "Open a feature worktree at trunk under lanes.root (default lanes), or report its existing lane; then print the live lanes. Refuses when the volume has less free space than storage.min_free_gib, or than --min-free-gib when that flag is given. At or above lanes.open_limit lanes (default 4) that are open, the open is refused and lists the counted lanes, which are the linked worktrees besides the main checkout and the local branches without a worktree besides the trunk; finish the open work first, or repeat the open with --authorized-by TEXT. For a swarm, open one lane per feature; each lane is driven by one orchestrator and the root alone writes the trunk (skill nw-swarm).",
             "arguments": (
                 "@lane_arguments",
                 "@lane_min_free_gib",
+                "@lane_authorized_by",
             ),
             "refusals": (
                 "@lane_refusals",
+                (
+                    "OpenLimitReached",
+                    "the counted lanes reach lanes.open_limit and no --authorized-by words were given; the refusal lists each counted lane",
+                ),
                 (
                     "LaneOccupied",
                     "the lane path or branch belongs to something else",
@@ -770,6 +914,7 @@ DOCUMENT = MappingProxyType({
                 "lanes.root",
                 "lanes.trunk",
                 "lanes.disposable",
+                "lanes.open_limit",
                 "adr.directory",
             ),
             "help": "Merge trunk into the lane and print EXPECTED and CANDIDATE commits.",
@@ -805,6 +950,7 @@ DOCUMENT = MappingProxyType({
                 "lanes.root",
                 "lanes.trunk",
                 "lanes.disposable",
+                "lanes.open_limit",
                 "adr.directory",
                 "nwdes.directory",
                 "nwdes.feature.directory",
@@ -865,6 +1011,7 @@ DOCUMENT = MappingProxyType({
                 "lanes.root",
                 "lanes.trunk",
                 "lanes.disposable",
+                "lanes.open_limit",
                 "adr.directory",
                 "cache.directory",
             ),

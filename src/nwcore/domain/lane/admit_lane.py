@@ -4,7 +4,7 @@ is built only when every check passes."""
 
 from nwcore.domain.arguments.argument_refused import ArgumentRefused
 from nwcore.domain.arguments.checks import exact, exact_text, refused_by_value
-from nwcore.domain.configuration.common_keys import LANES_TRUNK
+from nwcore.domain.configuration.common_keys import LANES_OPEN_LIMIT, LANES_TRUNK
 from nwcore.domain.documents.adr.specs import AdrSpecs
 from nwcore.domain.lane.candidate import Candidate
 from nwcore.domain.lane.checkout import Checkout
@@ -17,12 +17,14 @@ from nwcore.domain.lane.configuration import configuration
 from nwcore.domain.lane.disposable import Disposable
 from nwcore.domain.lane.finalization import finalization
 from nwcore.domain.lane.flag import flag
+from nwcore.domain.lane.human_words import HumanWords
 from nwcore.domain.lane.integration import integration
 from nwcore.domain.lane.integration_facts import IntegrationFacts
 from nwcore.domain.lane.integration_plan import IntegrationPlan
 from nwcore.domain.lane.lanes_root import configured_lanes_root
 from nwcore.domain.lane.location import LaneLocation, default_branch
 from nwcore.domain.lane.observation_defects import observation_defects
+from nwcore.domain.lane.open_limit import OpenLimit, count_open_lanes, decide_open
 from nwcore.domain.lane.open_plan import OpenPlan
 from nwcore.domain.lane.placement import LanePlacementRefused, lane_placement
 from nwcore.domain.lane.prepare_facts import PrepareFacts
@@ -107,6 +109,50 @@ def _previous(
     return facts.inspection_defects
 
 
+def _open_permit(seen: dict, open_limit, trunk: str, present: bool, values: dict):
+    """The open limit decision of an open that adds a lane. A lane that already exists is reported as PRESENT and is not
+    an addition, so it needs no decision. The counted lanes are the neutral facts the observation carries. Returns
+    the human's words when they authorized the open, or None; a refusal carries what, why and how."""
+    if present:
+        return Built(None)
+    if not isinstance(open_limit, Built):
+        return checked(
+            None,
+            (
+                problem(
+                    "ConfigurationMalformed",
+                    LANES_OPEN_LIMIT,
+                    "The open limit could not be read, so the open cannot be decided.",
+                    f"Fix {LANES_OPEN_LIMIT} in .nwave/config.json, then retry.",
+                ),
+            ),
+        )
+    listings = seen.get("counted")
+    if type(listings) is not tuple or len(listings) != 2:
+        return checked(
+            None,
+            (
+                problem(
+                    "LaneListingUnreadable",
+                    "--repo-root",
+                    "the worktrees and branches of the repository could not be read, so the lanes already open cannot be counted.",
+                    "Read the worktrees and branches of the repository again; nothing was opened.",
+                ),
+            ),
+        )
+    counted = count_open_lanes(*listings, trunk)
+    if isinstance(counted, Refused):
+        return counted
+    decision = decide_open(
+        OpenLimit(open_limit.value),
+        counted.value,
+        HumanWords(values.get("authorized_by")),
+    )
+    if isinstance(decision, Refused):
+        return decision
+    return Built(decision.value.words if decision.value.authorized else None)
+
+
 @refused_by_value
 def admit_lane(  # noqa: PLR0913, PLR0917 - each value is a caller decision: the verb, the flags, the observation, the gates the shell decided, the ADR specs and the tool name
     verb: str,
@@ -160,9 +206,9 @@ def admit_lane(  # noqa: PLR0913, PLR0917 - each value is a caller decision: the
     settings = (
         configuration(dict(seen.get("config", {})), gate.config_label)
         if isinstance(root, Built)
-        else (None, None, None)
+        else (None, None, None, None)
     )
-    trunk, disposable, adr = settings
+    trunk, disposable, adr, open_limit = settings
     trunk_tip = (
         checked(
             seen.get("trunk"),
@@ -211,7 +257,17 @@ def admit_lane(  # noqa: PLR0913, PLR0917 - each value is a caller decision: the
     )
     common = (
         *refused_defects(
-            (root, feature, git, repository, confined, *settings, trunk_tip)
+            (
+                root,
+                feature,
+                git,
+                repository,
+                confined,
+                trunk,
+                disposable,
+                adr,
+                trunk_tip,
+            )
         ),
         *observation_defects(seen),
     )
@@ -279,13 +335,16 @@ def admit_lane(  # noqa: PLR0913, PLR0917 - each value is a caller decision: the
                 *common,
                 *occupied,
                 *storage_defects(seen, lane is not None and lane.get("path") is None),
+                *refused_defects((open_limit,)),
             ),
         )
-        return (
-            admitted
-            if isinstance(admitted, Refused)
-            else Built(OpenPlan(location, trunk.value, lane.get("path") == "worktree"))
-        )
+        if isinstance(admitted, Refused):
+            return admitted
+        present = lane is not None and lane.get("path") == "worktree"
+        permit = _open_permit(seen, open_limit, trunk.value, present, values)
+        if isinstance(permit, Refused):
+            return permit
+        return Built(OpenPlan(location, trunk.value, present, permit.value))
     exists = _exists(lane, tool_name)
     if label == "rekey":
         admitted = checked(

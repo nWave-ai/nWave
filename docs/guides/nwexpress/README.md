@@ -36,7 +36,7 @@ Terms used in this guide:
 
 ## Before you start
 
-1. Check the tools. You need Python 3.11 or newer, git on the PATH, and a POSIX system. The journal lock uses `fcntl`.
+1. Check the tools. You need Python 3.11 or newer and git on the PATH. POSIX systems run every command. Native Windows support is not verified on a Windows system yet: the file writes use folder handles that are exercised only on a simulated platform, and the real-system tests are pending a run (`src/nwexpress/CHANGES.md` states the rest).
 2. Check the trunk. The trunk defaults to `master`. If your trunk has another name, set `lanes.trunk` in `.nwave/config.json` of the repository.
 3. Check the command. Run `nwexpress --help`. To run from a source checkout without installing, run `PYTHONPATH=src python -m nwexpress --help` from the checkout root.
 4. Check the storage. `lane open` refuses a RAM-backed folder and a folder with less free space than the floor. The default floor is 10 GiB. Set it with `storage.min_free_gib` in `.nwave/config.json` or in `~/.nwave/config.json`.

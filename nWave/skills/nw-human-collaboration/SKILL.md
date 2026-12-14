@@ -12,7 +12,7 @@ Interaction is joint refinement of a proposal, even when the request is already
 clear. It includes exploring alternatives, explaining consequences, incorporating
 feedback and agreeing when the proposal is ready for the next activity.
 
-Load `nw-cross-cutting-invariants` and apply `flow:findings-go-to-the-owner-directly` when exchanging findings or questions between roles.
+Read `~/.claude/skills/nw-cross-cutting-invariants/SKILL.md` and apply `flow:findings-go-to-the-owner-directly` when exchanging findings or questions between roles.
 
 ## Conversation language, document language
 

@@ -28,15 +28,19 @@ from nwexpress.domain.baseline import Baseline
 from nwexpress.domain.kit import KitState, UnknownKit
 from nwexpress.domain.law_item import LawItem
 from nwexpress.domain.length_floors import LengthFloors
+from nwexpress.domain.recorded_run_counts import RecordedRunCounts
 
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from nwcore.domain.documents.document_inputs import DocumentInputs
     from nwcore.domain.journal.journal import Journal
     from nwcore.domain.journal.record import Record
     from nwcore.mode import Mode, StepSpec
     from nwcore.review.review_log import ReviewLog
     from nwexpress.domain.field import Field
+    from nwexpress.infrastructure.candidate_reader import CheckoutAnswers
 
 
 DECISION_TOKENS = frozenset({"decision", "decisions", "reason"})
@@ -44,7 +48,7 @@ UPSTREAM_STALE = "an earlier step was recorded again after it; record it again o
 
 
 class Briefer:
-    def __init__(
+    def __init__(  # noqa: PLR0913 - each argument is one declared input of the briefer
         self,
         workflow: Mode,
         baseline: Baseline | None,
@@ -52,6 +56,7 @@ class Briefer:
         inputs: DocumentInputs[ReviewLog],
         *,
         review_derives: bool,
+        reads: CheckoutAnswers,
     ) -> None:
         self._workflow = workflow
         self._schema = workflow
@@ -62,6 +67,7 @@ class Briefer:
         self._inputs = inputs
         self._review = inputs.findings
         self._review_derives = review_derives
+        self._reads = reads
 
     def render(self, kind: str) -> str:
         journal = self._inputs.journal
@@ -84,7 +90,7 @@ class Briefer:
         leading += DefinitionOfDone(self._schema, self._inputs).lines()
         leading += ExplorationBrief(self._schema, self._inputs).lines()
         leading += OwnerQuestions(self._schema, self._inputs).lines()
-        leading += ChangeFacts(self._baseline).lines()
+        leading += ChangeFacts(self._baseline, self._reads).lines()
         leading += summary_lines(self._review, self._review_derives)
         stale = self._stale(journal)
         claims = HandoffClaims(
@@ -95,6 +101,8 @@ class Briefer:
             declared=[
                 str(path) for path in journal.latest_value("oracle", "tests") or []
             ],
+            runs=self._recorded_runs(journal),
+            commits=self._commits(),
         )
         checked: list[ClaimsReport] = []
         steps: list[BriefStep] = []
@@ -129,6 +137,23 @@ class Briefer:
             HandoffView.fold(self._workflow, None, journal.records).stale(),
             UPSTREAM_STALE,
         )
+
+    def _recorded_runs(self, journal: Journal) -> tuple[Mapping[str, int], ...]:
+        """The counts of every test run the journal records, one mapping for each recorded field value."""
+        return tuple(
+            RecordedRunCounts.of(value)
+            for record in journal.records
+            for value in record.values.values()
+            if isinstance(value, dict)
+        )
+
+    def _commits(self) -> tuple[str, ...]:
+        """The commits a summary may name: the base commit and the commit of the frozen candidate."""
+        frozen = self._review.latest_packet
+        named = [self._baseline.sha] if self._baseline.sha else []
+        if frozen is not None and frozen.candidate.split():
+            named.append(frozen.candidate.split()[0])
+        return tuple(named)
 
     @staticmethod
     def _brief_step(

@@ -71,16 +71,16 @@ Execute \*diverge for {feature-id}.
 **SKILL_LOADING**: Before starting work, load your skill files using the Read tool from `~/.claude/skills/nw-{skill-name}/SKILL.md`. Skills encode your methodology -- without them you operate with generic knowledge only.
 
 **Phase 1 -- JTBD Analysis:**
-Flux loads `jtbd-analysis` skill. Extracts and elevates the job from the raw request or DISCOVER evidence. Produces job statements (functional + emotional + social) and ODI outcome statements. Gate G1 validates job level and ODI minimum.
+Flux reads `~/.claude/skills/nw-jtbd-analysis/SKILL.md`. Extracts and elevates the job from the raw request or DISCOVER evidence. Produces job statements (functional + emotional + social) and ODI outcome statements. Gate G1 validates job level and ODI minimum.
 
 **Phase 2 -- Competitive Research:**
 Flux invokes `nw-researcher` sub-agent for evidence-grounded competitive research. Maps how existing products serve the validated job. Identifies non-obvious alternatives. Gate G2 validates real products named and evidence quality.
 
 **Phase 3 -- Brainstorming:**
-Flux loads `brainstorming` skill. Frames HMW question, applies SCAMPER lenses, states a probability per candidate, keeps tail candidates, and names options per `nw-requester-words`. Gate G3 validates diversity (mechanism|assumption|cost differ) plus the head-clustering read of the stated probabilities restated as one distribution over the curated six.
+Flux reads `~/.claude/skills/nw-brainstorming/SKILL.md`. Frames HMW question, applies SCAMPER lenses, states a probability per candidate, keeps tail candidates, and names options per `nw-requester-words`. Gate G3 validates diversity (mechanism|assumption|cost differ) plus the head-clustering read of the stated probabilities restated as one distribution over the curated six.
 
 **Phase 4 -- Taste Evaluation:**
-Flux loads `taste-evaluation` skill. Applies DVF filter, scores surviving options on 4 taste criteria with locked weights, produces weighted ranking and recommendation with dissenting case. Gate G4 validates completeness and traceability.
+Flux reads `~/.claude/skills/nw-taste-evaluation/SKILL.md`. Applies DVF filter, scores surviving options on 4 taste criteria with locked weights, produces weighted ranking and recommendation with dissenting case. Gate G4 validates completeness and traceability.
 
 **Peer Review:**
 After Phase 4 gates pass, Flux invokes `nw-diverger-reviewer` (Prism) to validate all 5 dimensions, reading `diverge-request.md` itself. Max 2 revision iterations before handoff. Relay the reviewed `## For the requester` section of diverge-recommendation.md to the requester as written, `[new]` markers included.

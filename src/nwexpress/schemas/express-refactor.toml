@@ -1,6 +1,6 @@
 # nwexpress schema refactor-v1: a delivery that moves code without changing its behaviour. The tests that exist must pass before and after the change.
 # It has five steps, the same at every size: equivalence, arrival, craft, selfreview and handoff. No oracle, design, algebra, model, probe or examine step is due.
-# review: the reviewer judges this delivery by the refactor list of seven closed rows, REF-1 to REF-7 (the refactor subject of src/nwcore/review/questions.toml),
+# review: the reviewer judges this delivery by the refactor list of seven closed rows, REF-1 to REF-7 (the refactor subject of the review question data),
 #   at every size: packet prints them, review answer set refuses any other id, review close derives the verdict from them.
 # - equivalence: records the base commit, the existing tests that touch the change and the golden corpus chosen as the oracle, with their JUnit result on the base;
 #   the base result must be green, and the deviation table names every change of a public interface or port and the tests it migrates, or states none.

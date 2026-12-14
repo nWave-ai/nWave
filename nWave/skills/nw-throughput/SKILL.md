@@ -6,11 +6,11 @@ user-invocable: true
 
 # nw-throughput
 
-Before diagnosing or assigning corrections, load `nw-cross-cutting-invariants`
+Before diagnosing or assigning corrections, read `~/.claude/skills/nw-cross-cutting-invariants/SKILL.md`
 and apply `delivery:trustworthy-baseline-and-repair-scope`. A blocking observation
 requires attention; it does not alone authorize an independent repair.
 
-Load `nw-cross-cutting-invariants` and apply `flow:findings-go-to-the-owner-directly` when dispatching or coordinating roles.
+Read `~/.claude/skills/nw-cross-cutting-invariants/SKILL.md` and apply `flow:findings-go-to-the-owner-directly` when dispatching or coordinating roles.
 
 
 ## Constraint
@@ -158,6 +158,7 @@ wall time.
   observed performance. Returning a finding never skips verification of the revision
   it changes, the final whole-candidate review or source-blind EXAMINE.
 - **At the limit, the kind of finding decides who closes it.** A finding with a failing reproduction, or a static proof that names the project's written rule and the path that shows it, is substance: only the human removes it. A finding about the shape of the evidence, who ran it, or a selection above the local ceiling is closed by the root with a written class decision that says what it does not change. It never waives a required observation: a baseline or RED that was not observed stays a stated limit that only the human accepts, and the finding lists exactly which properties stay unobserved and why. Where its role text lets the reviewer run commands, "not judged for lack of execution" is not an answer; where it does not, the host supplies the run.
+- **A form finding blocks nothing and is fixed in the lane (ADR-CORE-004 Amendment 8).** A reviewer's no of the kind form-report accepts the review and counts no round; it needs no veto and no waiver. The executor fixes each cited place in the same lane and commits. The step that needs the review then holds for the later candidate when two proofs hold: every hunk lies within five lines of a cited line and every cited line has a hunk within five lines of it (a prose-only change elsewhere does not clear the finding), and each declared command that must pass, run again on the fixed candidate, ends as it ended when its step was recorded. A change that fails a proof takes the old path: a new packet and a new round. A no of another kind, or with no kind recorded, still rejects.
 - **Cycle targets stay targets.** The owner's 5 ± 2 minute rework target
   remains a target: it is never reported as met without an observed
   measurement, and no rule above lowers required assurance.

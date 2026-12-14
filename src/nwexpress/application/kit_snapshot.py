@@ -37,12 +37,15 @@ class KitInputs:
     template_files: Mapping[str, bytes]
     source_files: Mapping[str, bytes]
     commit: str | None
+    plugin: Mapping[str, str] | None = None
+    pack_files: Mapping[str, bytes] | None = None
 
 
 @dataclass(frozen=True)
 class KitSnapshot:
     record: KitRecord
     skill_files: Mapping[str, bytes]
+    pack_files: Mapping[str, bytes] | None = None
 
     @classmethod
     def take(cls, inputs: KitInputs) -> KitSnapshot:
@@ -59,7 +62,18 @@ class KitSnapshot:
             "templates": part_fingerprint(inputs.template_files),
             "source": part_fingerprint(inputs.source_files),
         }
+        if inputs.pack_files is not None:
+            parts[row_name("git.private.nwexpress.pack")] = part_fingerprint(
+                inputs.pack_files
+            )
         record = KitRecord(
-            fingerprint=kit_fingerprint(parts), parts=parts, commit=inputs.commit
+            fingerprint=kit_fingerprint(parts),
+            parts=parts,
+            commit=inputs.commit,
+            plugin=inputs.plugin,
         )
-        return cls(record=record, skill_files=dict(inputs.skill_files))
+        return cls(
+            record=record,
+            skill_files=dict(inputs.skill_files),
+            pack_files=inputs.pack_files,
+        )

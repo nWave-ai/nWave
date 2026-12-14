@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 
 from nwcore.domain.lane.git_diff_error import GitDiffError
 from nwcore.review.answer_commands import answer_command_lines, answer_command_words
+from nwcore.review.answer_kind import AnswerKind
 from nwcore.review.answer_mechanical import AnswerMechanical
 from nwcore.review.answer_record import Answer
 from nwcore.review.answer_stage import AnswerStage
@@ -22,7 +23,7 @@ from nwcore.review.case_observation import Observation
 from nwcore.review.check_answer import check_answer
 from nwcore.review.class_decision import ClassDecision
 from nwcore.review.danger_floor import DangerFloor
-from nwcore.review.derived_verdict import DerivedIncomplete
+from nwcore.review.derived_verdict import DerivedAccepted, DerivedIncomplete
 from nwcore.review.floor_finding import FINDING_OWNERS, FloorFinding
 from nwcore.review.held_verdict import HeldVerdict
 from nwcore.review.outcome import Outcome
@@ -68,6 +69,7 @@ from nwexpress.infrastructure.run_journal import run_journal
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from nwcore.adapters.head_read import HeadRead
     from nwcore.mode import Mode
     from nwcore.review.derived_verdict import DerivedVerdict
     from nwcore.review.question_list import QuestionList
@@ -77,6 +79,8 @@ if TYPE_CHECKING:
     from nwexpress.application.how_line import HowLine
     from nwexpress.application.review_log_port import ReviewLogPort
     from nwexpress.domain.observed_candidate import Observed
+    from nwexpress.domain.root_toplevel import Toplevel
+    from nwexpress.infrastructure.candidate_reader import CheckoutAnswers
     from nwexpress.infrastructure.command_runner import CommandRunner
     from nwexpress.infrastructure.workspace import Workspace
 
@@ -84,9 +88,14 @@ if TYPE_CHECKING:
 VERDICT_POLICY = VerdictPolicy.LATEST_WINS
 
 
+NO_KIND_OPTIONS = ("--kind", "<" + "|".join(kind.value for kind in AnswerKind) + ">")
+
+
 @dataclass(frozen=True)
 class Desk:
-    """Where a rework happens: the workspace, the project root, the writer of repair lines, and the home folder the cache resolves from."""
+    """Where a rework happens: the workspace, the project root, the writer of repair lines, the home folder the cache resolves
+    from, the top level admission read for the root, which the command's reads of that root reuse (t-1142), and the checkout
+    reads of the command, which the packet's git reads share (t-1142, round 5)."""
 
     workspace: Workspace
     root: Path
@@ -94,6 +103,9 @@ class Desk:
     workflow: Mode
     home: Path
     review_log: ReviewLogPort
+    toplevel: Toplevel | None = None
+    reads: CheckoutAnswers | None = None
+    head: HeadRead | None = None
 
     @property
     def located(self) -> tuple[str, str, str, str]:
@@ -135,14 +147,21 @@ class Desk:
 
     def answer_lines(self, rows: tuple, candidate: str) -> tuple[str, ...]:
         """The packet's answer commands: one yes line and one no line per printed row, and the not-judged line."""
-        return answer_command_lines(rows, candidate, self._tool_line)
+        return answer_command_lines(rows, candidate, self._tool_line, NO_KIND_OPTIONS)
 
     def reviewer_scratch(self) -> str | None:
         """The scratch folder the request declares for the reviewer, or None when REQUEST.md declares none."""
+        text = self.request_text()
+        if text is None:
+            return None
+        return RequestDocument.declared_scratch(text)
+
+    def request_text(self) -> str | None:
+        """The text of REQUEST.md in the run's decision folder, or None when the request is not written yet."""
         request = RequestFile(self.workspace.decision_directory).path
         if not request.is_file():
             return None
-        return RequestDocument.declared_scratch(request.read_text(encoding="utf-8"))
+        return request.read_text(encoding="utf-8")
 
     def refusal(self, refused: Refused, refusal_id: RefusalId) -> Refusal:
         return Refusal(
@@ -337,7 +356,9 @@ def _release_commit_notes(desk: Desk) -> tuple[tuple[str, ...], str | None]:
             None,
         )
     try:
-        lane = release_commit_check.read_commits(desk.root, baseline.sha, Path.home())
+        lane = release_commit_check.read_commits(
+            desk.root, baseline.sha, Path.home(), desk.reads
+        )
     except GitDiffError as error:
         raise Refusal(
             refusal_id=RefusalId.INPUT_UNREADABLE,
@@ -377,6 +398,7 @@ def record_answer(
     remediation: str,
     stage: str,
     mechanical: str,
+    kind: str,
     size: str | None,
 ) -> Answer:
     """Record the answer to one printed question of the frozen candidate; every defect is refused in one pass."""
@@ -392,6 +414,11 @@ def record_answer(
     stage_value, stage_defect = _attribution_word(AnswerStage, stage, "stage")
     mechanical_value, mechanical_defect = _attribution_word(
         AnswerMechanical, mechanical, "mechanical"
+    )
+    kind_value, kind_defect = (
+        _attribution_word(AnswerKind, kind, "kind")
+        if parsed is QuestionAnswer.NO
+        else (None, None)
     )
     core = ReviewAnswer(
         question=question,
@@ -416,8 +443,11 @@ def record_answer(
                 f"AnswerUnknown: {answer!r} is not yes, no or not-judged; give one of the three words"
             )
         defects += [
-            text for text in (stage_defect, mechanical_defect) if text is not None
+            text
+            for text in (stage_defect, mechanical_defect, kind_defect)
+            if text is not None
         ]
+        defects += _kind_defects(parsed, kind_value, kind_defect)
         defects += [defect.what for defect in shared]
         defects += _red_defects(core, printed, runner, desk, subject)
         if defects:
@@ -458,6 +488,9 @@ def record_answer(
             remediation=remediation,
             stage=stage,
             mechanical=mechanical,
+            answer_kind=kind_value.value
+            if kind_value is not None and parsed is QuestionAnswer.NO
+            else "",
             journal_records=len(journal.records),
         )
         desk.review_log.append(desk.workspace, event)
@@ -632,7 +665,7 @@ def _red_defects(
             f"CandidateChanged: {answer.question}: the candidate on disk is not {subject}, so the red command {answer.red!r} was not run; it runs only on the candidate the packet froze"
         ]
     try:
-        with frozen_folder(subject, desk.root, desk.home) as folder:
+        with frozen_folder(subject, desk.root, desk.home, desk.toplevel) as folder:
             outcome = runner.run(shlex.split(answer.red), folder)
     except SnapshotRefused as refused:
         return [
@@ -662,6 +695,7 @@ def _core(answer: Answer) -> ReviewAnswer:
         remediation=answer.remediation or None,
         stage=AnswerStage(answer.stage) if answer.stage else None,
         mechanical=AnswerMechanical(answer.mechanical) if answer.mechanical else None,
+        kind=answer.answer_kind or None,
     )
 
 
@@ -686,6 +720,20 @@ def _attribution_word(
         return None, (
             f"AttributionUnknown: --{flag} {text!r} is not one of {words}; give one of those words or leave the flag out"
         )
+
+
+def _kind_defects(
+    answer: QuestionAnswer | None,
+    kind: StrEnum | None,
+    defect: str | None,
+) -> list[str]:
+    """A no answer carries one kind of the closed set; a word the set does not hold is reported by its own defect, not twice.
+    A kind named on another answer is not read, so it is not refused."""
+    if answer is QuestionAnswer.NO and kind is None and defect is None:
+        return [
+            "KindMissing: a no answer carries no kind; give --kind with behaviour, process-with-effect or form-report"
+        ]
+    return []
 
 
 def _no_size() -> Refused:
@@ -723,6 +771,33 @@ def derives_accepted(
         lists,
         production=production,
     )
+
+
+def open_form_fixes(
+    log: ReviewLog,
+    size: str | None,
+    lists: tuple[QuestionList, ...],
+    *,
+    production: bool | None,
+) -> tuple[ReviewAnswer, ...]:
+    """The form findings the accepted review of the latest packet's candidate names: the binding rows answered no with the
+    kind form-report. They block nothing; each is a place to fix, and the fix is checked narrowly by the review gate.
+    Without a size, a packet, or an accepted derivation there are none."""
+    frozen = log.latest_packet
+    if frozen is None or size is None:
+        return ()
+    candidate = frozen.candidate
+    derived = derive_standing(
+        size,
+        {
+            question: _core(answer)
+            for question, answer in log.answers_for(candidate).items()
+        },
+        tuple(finding.id for finding in log.findings_for(candidate)),
+        lists,
+        production=production,
+    )
+    return derived.form_fixes if isinstance(derived, DerivedAccepted) else ()
 
 
 def record_verdict(
@@ -812,7 +887,7 @@ def record_verdict(
 
 
 def _candidate(desk: Desk) -> Observed:
-    observed = read_candidate(desk.root)
+    observed = read_candidate(desk.root, desk.toplevel, desk.head)
     if isinstance(observed, Unreadable):
         raise Refusal(
             refusal_id=RefusalId.INPUT_UNREADABLE,

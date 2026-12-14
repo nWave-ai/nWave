@@ -10,3 +10,4 @@ class OpenPlan:
     location: LaneLocation
     trunk: str
     present: bool
+    authorized_by: str | None = None

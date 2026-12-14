@@ -7,6 +7,7 @@ crash.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -60,7 +61,7 @@ def read_tier(
     if path is None:
         return TierReading(tier=tier, source="", declared=declared)
     try:
-        data = path.read_bytes()
+        data = _bytes_at(path)
     except FileNotFoundError:
         return TierReading(tier=tier, source=str(path), declared=declared)
     except OSError as error:
@@ -114,3 +115,41 @@ def read_configuration_at(
     if defects:
         return checked(None, defects)
     return Built(resolve(mode, readings))
+
+
+def _bytes_at(path: Path) -> bytes:
+    """The bytes a configuration file holds: the one byte read of this module, shared by the tier reader and the repository reader."""
+    return path.read_bytes()
+
+
+def read_repository_document(project_root: Path) -> Built[dict] | Refused:
+    """The repository tier's JSON object as the file holds it, for the one writer, which keeps the keys it does not change. An
+    absent file is an empty object; a file that is not one JSON object is refused and not written over."""
+    path = tier_location(REPOSITORY, ConfigurationLocations.of(project_root))
+    if path is None or not path.exists():
+        return Built({})
+    try:
+        document = json.loads(_bytes_at(path).decode("utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError) as error:
+        return checked(
+            None,
+            [
+                Defect(
+                    f"ConfigurationMalformed: {path}",
+                    str(error),
+                    "Make the file one JSON object.",
+                )
+            ],
+        )
+    if not isinstance(document, dict):
+        return checked(
+            None,
+            [
+                Defect(
+                    f"ConfigurationMalformed: {path}",
+                    "the file holds no JSON object",
+                    "Make the file one JSON object.",
+                )
+            ],
+        )
+    return Built(document)

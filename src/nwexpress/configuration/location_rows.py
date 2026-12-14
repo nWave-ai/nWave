@@ -13,6 +13,9 @@ from nwcore.domain.location.location_row import LocationRow
 
 
 NWEXPRESS_LOCATION_ROWS = (
+    LocationRow(
+        "home.plugins", LocationKind.CHILD, "plugins", parent="home.configuration"
+    ),
     LocationRow("package", LocationKind.PACKAGE),
     LocationRow("package.templates", LocationKind.CHILD, "templates", parent="package"),
     LocationRow("package.schemas", LocationKind.CHILD, "schemas", parent="package"),
@@ -82,6 +85,12 @@ NWEXPRESS_LOCATION_ROWS = (
         "git.private.nwexpress.size",
         LocationKind.CHILD,
         "size.json",
+        parent="git.private.nwexpress",
+    ),
+    LocationRow(
+        "git.private.nwexpress.pack",
+        LocationKind.CHILD,
+        "pack",
         parent="git.private.nwexpress",
     ),
     LocationRow(

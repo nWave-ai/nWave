@@ -85,6 +85,20 @@ def _configuration(refused: LaneRefused) -> Path:
 
 def _worded(refused: LaneRefused, source: str) -> Refusal:
     kind = refused.kind
+    if kind is RefusalKind.OPEN_LIMIT_HELD:
+        return Refusal(
+            refusal_id=RefusalId.POLICY_REFUSED,
+            what=refused.fact("what"),
+            why=refused.fact("why"),
+            how=refused.fact("how"),
+        )
+    if kind is RefusalKind.COUNTED_LANES_UNREADABLE:
+        return Refusal(
+            refusal_id=RefusalId.INPUT_UNREADABLE,
+            what=f"the lanes already open cannot be counted: {refused.fact('error')}",
+            why="the open limit counts the worktrees and branches of the repository before a delivery worktree is made",
+            how=f"check that git -C {source} worktree list --porcelain succeeds, then run the lane open command again",
+        )
     if kind is RefusalKind.NOT_A_CHECKOUT:
         return Refusal(
             refusal_id=RefusalId.PART_INVALID,

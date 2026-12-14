@@ -212,7 +212,12 @@ def _start(args: argparse.Namespace) -> int:
     if isinstance(facts, Refused):
         return _refused(facts)
     planned = plan_start(
-        items, session.value.config, args.feature, observations, facts.value
+        items,
+        session.value.config,
+        args.feature,
+        observations,
+        facts.value,
+        args.authorized_by,
     )
     if isinstance(planned, Refused):
         return _refused(planned)
@@ -224,6 +229,8 @@ def _start(args: argparse.Namespace) -> int:
         f"started {args.feature}: {location.path} on {location.branch} "
         f"at {planned.value.trunk_tip[:12]}"
     )
+    if planned.value.authorized_by is not None:
+        print("authorized by the human's words: " + planned.value.authorized_by)
     return 0
 
 
@@ -313,6 +320,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     start = verbs.add_parser("start", help="open the lane of a ready feature")
     start.add_argument("feature", help="the feature id")
+    start.add_argument(
+        "--authorized-by",
+        metavar="TEXT",
+        help="the human's words that authorize one more lane while lanes.open_limit lanes are already open; blank words are refused",
+    )
     start.set_defaults(handler=_start)
 
     project = verbs.add_parser(

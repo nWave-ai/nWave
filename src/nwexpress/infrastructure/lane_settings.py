@@ -10,7 +10,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from nwcore.configuration.tiers import GLOBAL, REPOSITORY
-from nwcore.domain.configuration.common_keys import LANES_ROOT, LANES_TRUNK
+from nwcore.domain.configuration.common_keys import (
+    LANES_OPEN_LIMIT,
+    LANES_OPEN_LIMIT_DEFAULT,
+    LANES_ROOT,
+    LANES_TRUNK,
+)
 from nwcore.domain.lane.placement import DEFAULT_LANES_ROOT
 from nwcore.domain.storage.storage_settings import unusable_settings
 from nwexpress.domain.configuration_refusal import configuration_refusal
@@ -55,6 +60,23 @@ def configured_trunk(main: Path, home: Path) -> str | None:
         if trunk is not None:
             return trunk
     return None
+
+
+def configured_open_limit(main: Path, home: Path) -> object:
+    """The lanes.open_limit of the repository tier, or the default 4 when no file names one. It is read in the same tiers as the
+    trunk and checked by the key table, so the value returned is a whole number of at least 1."""
+    from nwcore.configuration.tier_refusal_reader import read_declared_tier
+    from nwexpress.configuration.mode import NWEXPRESS_TABLE
+
+    value = read_declared_tier(
+        NWEXPRESS_TABLE.view((LANES_OPEN_LIMIT,)),
+        REPOSITORY,
+        main,
+        home,
+        refusal=configuration_refusal,
+        unusable=_unusable_tier,
+    ).values.get(LANES_OPEN_LIMIT)
+    return LANES_OPEN_LIMIT_DEFAULT if value is None else value
 
 
 def _unusable_tier(reading: TierReading) -> tuple[str, str, str]:

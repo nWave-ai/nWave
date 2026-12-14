@@ -4,11 +4,12 @@ import errno
 import json
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
+from nwcore.adapters.bounded_process import run_bounded
+from nwcore.adapters.bounded_start import BoundedStart
 from nwcore.adapters.declared_executable import (
     declared_status,
     open_declared,
@@ -17,6 +18,7 @@ from nwcore.adapters.declared_executable import (
 )
 from nwcore.adapters.name_status import OsNameStatus
 from nwcore.adapters.probe_output import pass_through_output
+from nwcore.adapters.process_timed_out import ProcessTimedOut
 from nwcore.adapters.workspace_listing import enumerate_entries, real_path
 from nwcore.examine import examine_rounds
 from nwcore.examine.examine_rounds_record import ExamineRoundsRecord
@@ -38,7 +40,9 @@ from nwcore.result.outcome import Built, Refused
 from nwdes import packets, prose
 from nwdes.configuration import examine_workspace
 from nwdes.configuration.locations import LOCATIONS
+from nwdes.shell import suite_run
 from nwdes.shell.document_store import store_document
+from nwdes.shell.examined_workspace import ExaminedWorkspace
 
 
 WORKSPACE_PREFIX = LOCATIONS.segment("examine.scratch")
@@ -111,7 +115,7 @@ def _run_declared_windows(root, plan):
         )
     finally:
         os.close(handle)
-    return pass_through_output(result, plan.candidate)
+    return _finished(result, plan)
 
 
 def projection(root):
@@ -238,12 +242,15 @@ def _new_workspace():
     return Path(tempfile.mkdtemp(prefix=LOCATIONS.segment("examine.scratch"), dir=real))
 
 
-def materialize(root, records, handoff):
+def materialize(root, records, handoff, context):
     root = Path(root).resolve()
     flavour = host_flavour()
     planned = projection(root)
     if isinstance(planned, Refused):
         return planned
+    started = suite_run.setup_check(root, planned.value[0].suites, context.environment)
+    if isinstance(started, Refused):
+        return started
     public, roots = planned.value
     head = git_for_projection(root, ("rev-parse", "--verify", "HEAD^{commit}"))
     if isinstance(head, Refused):
@@ -373,18 +380,28 @@ def _read_path(workspace, path, flavour):
 
 
 def _start(plan, **placement):
-    """Start the plan's command with its environment and streams captured; placement says how it starts."""
-    return subprocess.run(
-        plan.argv,
-        cwd=plan.cwd,
-        env=dict(plan.environment),
-        capture_output=True,
-        check=False,
-        **placement,
+    """Start the plan's command with its environment, its output kept, and its time limit; placement says how it starts."""
+    return run_bounded(
+        BoundedStart(
+            plan.argv,
+            plan.cwd,
+            dict(plan.environment),
+            plan.timeout.seconds,
+            placement=placement,
+        )
     )
 
 
-def run(root, workspace, action, arguments):
+def _finished(result, plan):
+    """The command's output passed through and its exit status, or the refusal of a command ended at its timeout."""
+    if isinstance(result, ProcessTimedOut):
+        return checked(
+            None, (examine_workspace.probe_timed_out(plan.name, plan.timeout),)
+        )
+    return pass_through_output(result, plan.candidate)
+
+
+def run(root, workspace, action, arguments, context):
     root = Path(root).resolve()
     workspace = real_path(workspace)
     flavour = host_flavour()
@@ -395,6 +412,13 @@ def run(root, workspace, action, arguments):
     inspected = inspect(public, workspace, roots, flavour)
     if isinstance(inspected, Refused):
         return inspected
+    if action in ("suite", "approve"):
+        return suite_run.act(
+            action,
+            ExaminedWorkspace(root, workspace, public),
+            tuple(arguments),
+            context,
+        )
     if action == "read":
         ready = _read_path(workspace, arguments[0] if arguments else ".", flavour)
         if isinstance(ready, Refused):
@@ -449,7 +473,9 @@ def run(root, workspace, action, arguments):
         inspected.value,
         argv,
         resolved,
-        ProbeRuntime(str(root), sys.executable, (root / "src").is_dir(), os.environ),
+        ProbeRuntime(
+            str(root), sys.executable, (root / "src").is_dir(), context.environment
+        ),
         flavour,
     )
     if isinstance(ready, Refused):
@@ -470,7 +496,7 @@ def run(root, workspace, action, arguments):
                 ),
             ),
         )
-    return pass_through_output(result, plan.candidate)
+    return _finished(result, plan)
 
 
 def _run_declared(root, plan):
@@ -506,7 +532,7 @@ def _run_declared(root, plan):
         return _relaunch_by_path(root, plan, first, error)
     finally:
         os.close(handle)
-    return pass_through_output(result, plan.candidate)
+    return _finished(result, plan)
 
 
 def _relaunch_by_path(root, plan, first, refusal):
@@ -544,7 +570,7 @@ def _relaunch_by_path(root, plan, first, refusal):
         )
     finally:
         os.close(handle)
-    return pass_through_output(result, plan.candidate)
+    return _finished(result, plan)
 
 
 def _rounds_path(records, handoff):

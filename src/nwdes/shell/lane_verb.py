@@ -284,6 +284,8 @@ def _lane(args):
     ):
         return 1
     print("OPENED")
+    if plan.authorized_by is not None:
+        print("authorized by the human's words: " + plan.authorized_by)
     _print_live_lanes(args.repo_root)
     return 0
 

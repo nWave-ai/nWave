@@ -76,7 +76,7 @@ class AccountServiceShould:
 
 ## 6. Budgets and fixtures
 
-1. A unit test's median time is at most 10 ms. A property case is about 10 ms. The default suite finishes within 300 s, or within the ceiling the repository sets. Only a recorded human override lets the suite pass above the ceiling.
+1. Budgets follow what a test starts, in three tiers. A port is an interface in object-oriented code and a higher-order function in functional code; the tiers hold for both. A **scenario** (the normal test) drives a public port inside the test process, with the real file system on tmpfs and the driven ports faked; it never launches the product's command line, an installer or another program as a subprocess; it takes at most 10 ms each (the same holds for the very rare unit test), and a property case is about 10 ms. An **adapter integration test** runs one real driven adapter (the implementation of an interface, or the function a higher-order function receives) against its real dependency; there are few, only where a failure would be catastrophic, each naming the failure it prevents, and each fits within seconds. The **walking skeleton** (section 5) is the one place the real entry point runs as a subprocess; it is rare and fits within seconds. A promise that a fake could falsely satisfy is observed in an adapter integration test (rule 3.6). The default suite finishes within 300 s, or within the ceiling the repository sets. Only a recorded human override lets the suite pass above the ceiling.
 2. Provision each real adapter fixture once per session or module and isolate per test with a unique namespace, schema or directory; never provision again inside each test. If the shared instance dies, dependent tests fail with what broke.
 3. Real adapter fault injection (storage down, interrupted or double write, crash, concurrent writers) goes in a separate infrastructure suite that the default run excludes, and only where the human granted it. Never write a test above budget; report it to the human instead.
 4. Give each formal law an executable projection on the pure core inside the default suite.
@@ -120,7 +120,7 @@ This core owns the mandate numbering. Numbers are an SSOT-internal index, define
 | 14 | Contract Shape Classification | this file (sections 1.4, 1.6, 3.7) |
 | 15 | Dormant-Seam Reconciliation | this file (section 1.8) |
 
-Load `nw-test-design-mandates-scenario-design` when shaping or judging a scenario's shape (boundary, language, journey, fixtures, style) and `nw-test-design-mandates-layered-mechanics` when choosing observation mechanics for a layer or adapter realness. The composition rules (12-15) are held here; `nw-test-design-mandates-composition-contract` is a pointer stub to this file.
+Read `~/.claude/skills/nw-test-design-mandates-scenario-design/SKILL.md` when shaping or judging a scenario's shape (boundary, language, journey, fixtures, style) and `~/.claude/skills/nw-test-design-mandates-layered-mechanics/SKILL.md` when choosing observation mechanics for a layer or adapter realness. The composition rules (12-15) are held here; `nw-test-design-mandates-composition-contract` is a pointer stub to this file.
 
 ## 9. Architecture laws (fitness functions)
 

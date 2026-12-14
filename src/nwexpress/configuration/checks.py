@@ -7,6 +7,8 @@ roots are a list of path patterns, shape-checked here for the same reason: an en
 change what the review gate carries over.
 """
 
+import re
+
 from nwcore.result.defect import Defect
 from nwcore.result.outcome import Built, Refused
 from nwcore.result.refusal import Refusal as CoreRefusal
@@ -30,6 +32,31 @@ def state_strategy(value: object):
                 what=f"the state strategy {value!r} is not one of {', '.join(STATE_STRATEGIES)}",
                 why="the state strategy selects where a run keeps its state: document (one JSON file per fact) or journal (records of a journal file of the fact)",
                 how="Set state.strategy to document, or remove the key to keep the default document strategy.",
+            )
+        )
+    )
+
+
+PLUGIN_NAME = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
+
+
+def plugin_names(value: object):
+    """The plugins a project keeps in effect: None (no key, every plugin of the lock), or a list of distinct plugin names, each a
+    lowercase word or words joined by hyphens. Any other shape is refused."""
+    if value is None:
+        return Built(None)
+    if (
+        isinstance(value, list)
+        and all(isinstance(name, str) and PLUGIN_NAME.fullmatch(name) for name in value)
+        and len(set(value)) == len(value)
+    ):
+        return Built(tuple(value))
+    return Refused(
+        CoreRefusal(
+            Defect(
+                what=f"plugins {value!r} is not a list of distinct plugin names",
+                why="the plugins in effect are read from this key; a value that names no plugin would switch nothing",
+                how='Write the key as a JSON list of plugin names, each named once, e.g. ["refactor-flow"].',
             )
         )
     )

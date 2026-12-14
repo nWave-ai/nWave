@@ -18,6 +18,10 @@ Card: {card}
 
 {acceptance}
 
+## Declared test changes
+
+{test_changes}
+
 ## Limits and process
 
 Declared scratch folder: {scratch}

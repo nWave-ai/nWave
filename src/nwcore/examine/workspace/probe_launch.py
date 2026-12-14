@@ -3,6 +3,7 @@
 import json
 import posixpath
 
+from nwcore.examine.workspace.command_environment import command_environment
 from nwcore.examine.workspace.launch import Launch
 from nwcore.examine.workspace.layout import SCRATCH_DIRECTORY
 from nwcore.examine.workspace.probe_plan import ProbePlan
@@ -101,14 +102,19 @@ def prepare_probe(
         ProbePlan(
             program,
             scratch,
-            (
-                ("PATH", runtime.environment.get("PATH", "")),
-                ("LANG", runtime.environment.get("LANG", "C.UTF-8")),
-                ("HOME", scratch),
-                ("TMPDIR", scratch),
+            command_environment(
+                runtime.environment.get("PATH"),
+                runtime.environment.get("LANG"),
+                scratch,
             ),
             runtime.candidate,
             executable,
             projection.build,
+            argv[0],
+            next(
+                command.timeout
+                for command in projection.commands
+                if command.name == argv[0]
+            ),
         )
     )

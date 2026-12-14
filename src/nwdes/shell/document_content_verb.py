@@ -1,17 +1,25 @@
-"""The document write and read verbs of the nwdes shell: a role hands nwdes a produced document by kind and name, and nwdes
-places it at the folder its kind resolves to, or reads it back from there.
+"""The document write, read and locate verbs of the nwdes shell: a role hands nwdes a produced document by kind and name, and
+nwdes places it at the folder its kind resolves to, or reads it back from there. The locate verb names that folder for a
+kind and writes nothing.
 
-ProducedDocument.of and destination_refusal decide, reading nothing. This shell reads the configuration tiers and the
-body, asks the destinations owner for the folders, and performs the one effect: the confined write with its printed
-report, or the read of the bytes to standard output.
+ProducedDocument.of, Location.of and destination_refusal decide, reading nothing. This shell reads the configuration tiers
+and the body, asks the destinations owner for the folders, and performs the one effect: the confined write with its
+printed report, the read of the bytes to standard output, or the printed folder of the locate query.
 """
 
 import sys
 from pathlib import Path
 
+from nwcore.configuration import resolve_value
+from nwcore.domain.configuration.common_keys import (
+    DOCUMENTS_PROTECTED,
+    DOCUMENTS_PROTECTED_DEFAULT,
+    DOCUMENTS_ROOT,
+)
 from nwcore.domain.documents.output import Output
 from nwcore.domain.documents.output_kind import OutputKind
 from nwcore.domain.documents.output_set import OutputSet
+from nwcore.domain.location import protected_place
 from nwcore.domain.location.common_location_rows import kind_folder_key
 from nwcore.result.checks import refuse
 from nwcore.result.outcome import Refused
@@ -21,13 +29,15 @@ from nwdes.destinations import (
     document_directory,
     readable_directory,
 )
-from nwdes.produced_document import ProducedDocument, destination_refusal
+from nwdes.produced_document import Location, ProducedDocument, destination_refusal
+from nwdes.shell.filesystem import real_place
 from nwdes.shell.ports import Missing, Unreadable
 from nwdes.shell.verb_support import _document_ports, _emit, _refusal
 
 
 def _document_content(args):
-    """Write or read one produced document; every refusal names what, why and how and leaves the filesystem unchanged."""
+    """Write, read or locate one produced document; every refusal names what, why and how and leaves the filesystem
+    unchanged."""
     if args.kind is None:
         return _refusal(
             refuse(
@@ -36,7 +46,12 @@ def _document_content(args):
                 "pass --kind with one of the kinds the location table declares, for example research",
             ).defects
         )
-    decided = ProducedDocument.of(args.kind, args.name or "", args.feature, args.epic)
+    if args.action == "locate":
+        decided = Location.of(args.kind, args.feature, args.epic)
+    else:
+        decided = ProducedDocument.of(
+            args.kind, args.name or "", args.feature, args.epic
+        )
     if isinstance(decided, Refused):
         return _refusal(decided.defects)
     document = decided.value
@@ -53,11 +68,22 @@ def _document_content(args):
             f"the folder of kind {document.kind!r} is unresolved with no configuration defect; "
             f"the reader reports a refused {kind_folder_key(document.kind)} as a defect"
         )
-    place = document.place(folder)
     managed = {kind: document_directory(tiers, kind) for kind in MANAGED_KINDS}
+    if args.action == "locate":
+        refused = destination_refusal(folder, managed, document_directory(tiers, "adr"))
+        if isinstance(refused, Refused):
+            return _refusal(refused.defects)
+        guard = _protected_place_defect(tiers, args.repo_root, folder, document)
+        if guard is not None:
+            return _refusal((guard,))
+        return _locate(folder)
+    place = document.place(folder)
     refused = destination_refusal(place, managed, document_directory(tiers, "adr"))
     if isinstance(refused, Refused):
         return _refusal(refused.defects)
+    guard = _protected_place_defect(tiers, args.repo_root, place, document)
+    if guard is not None:
+        return _refusal((guard,))
     if args.action == "read":
         return _read(args, ports, place, document)
     return _write(args, ports, place)
@@ -84,6 +110,41 @@ def _folder(tiers, document):
     if document.scope is None:
         return document_directory(tiers, document.kind)
     return readable_directory(tiers, document.scope)
+
+
+def _protected_place_defect(tiers, repo_root, place, document):
+    """The refusal of a resolved place inside a published prose folder, or None when no protected folder holds it.
+
+    The folders are the configured documents.protected list or the default one, each read by its real segments as the
+    brief verbs read them. The defect names the key that resolved the place: the kind's own folder key when a tier sets
+    it, else documents.root.
+    """
+    configured = resolve_value(tiers, DOCUMENTS_PROTECTED, DOCUMENTS_PROTECTED_DEFAULT)
+    if not isinstance(configured, (list, tuple)):
+        return None
+    folders = tuple(
+        (folder, real)
+        for folder in configured
+        if isinstance(folder, str)
+        and (real := real_place(repo_root, folder)) is not None
+    )
+    real = real_place(repo_root, place)
+    inside = protected_place.protected_by(real, folders) if real is not None else None
+    if inside is None:
+        return None
+    key = kind_folder_key(document.kind)
+    if resolve_value(tiers, key, None) is None:
+        key = DOCUMENTS_ROOT
+    return protected_place.placement_defect(
+        key, "/".join(real), inside, DOCUMENTS_PROTECTED
+    )
+
+
+def _locate(folder):
+    """Print the folder a kind resolves to, one line, and change nothing."""
+    sys.stdout.write(folder + "\n")
+    sys.stdout.flush()
+    return 0
 
 
 def _write(args, ports, place):

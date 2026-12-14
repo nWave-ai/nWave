@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # Input and Data Contracts
 
-**Composition:** Load with `nw-cross-cutting-invariants`; no forced sequence; return to its routing table for other concerns.
+**Composition:** Read `~/.claude/skills/nw-cross-cutting-invariants/SKILL.md` alongside it; no forced sequence; return to its routing table for other concerns.
 
 ## `data:consumer-known-before-produced` — a datum is produced because we already know who needs it (STANDING)
 

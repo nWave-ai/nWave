@@ -18,15 +18,17 @@ from nwexpress.infrastructure.kit_store import KitStore
 
 
 if TYPE_CHECKING:
+    from nwcore.adapters.head_read import HeadRead
     from nwcore.configuration import ConfigurationLocations
     from nwcore.domain.journal.journal import Journal
     from nwcore.mode import Mode
     from nwexpress.application.review_log_port import ReviewLogPort
     from nwexpress.domain.baseline import Baseline
+    from nwexpress.infrastructure.candidate_reader import CheckoutAnswers
     from nwexpress.infrastructure.workspace import Workspace
 
 
-def run_brief(
+def run_brief(  # noqa: PLR0913, PLR0917 - each argument is one declared input of the document
     arguments: object,
     workspace: Workspace,
     workflow: Mode,
@@ -35,6 +37,8 @@ def run_brief(
     size: str | None,
     locations: ConfigurationLocations,
     review_log: ReviewLogPort,
+    reads: CheckoutAnswers,
+    head: HeadRead | None = None,
 ) -> int:
     """Persists and prints the requested brief document, the summary when no kind is named."""
     from nwcore.domain.documents.document_inputs import DocumentInputs
@@ -64,9 +68,10 @@ def run_brief(
             review_questions.lists_of_workspace(workspace),
             production=review_questions.production_of(workspace),
         ),
+        reads=reads,
     )
     text = briefer.render(kind)
-    outcome = persist_document(baseline, home, kind, text, locations)
+    outcome = persist_document(baseline, home, kind, text, locations, head)
     if isinstance(outcome, NotPersisted):
         print(f"NOT WRITTEN: {outcome.reason}", file=sys.stderr)
     else:

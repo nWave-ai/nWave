@@ -39,6 +39,7 @@ from nwexpress.infrastructure.commit_id import git_in
 
 if TYPE_CHECKING:
     from nwcore.git.git_run import GitResult
+    from nwexpress.domain.root_toplevel import Toplevel
 
 
 GIT_TIMEOUT_S = 120
@@ -55,14 +56,19 @@ class SnapshotRefused(Exception):
 
 
 @contextmanager
-def frozen_folder(identity: str, root: Path, home: Path) -> Iterator[Path]:
-    """The folder the red runs in, holding the frozen candidate, at the place root holds in the candidate."""
+def frozen_folder(
+    identity: str, root: Path, home: Path, toplevel: Toplevel | None = None
+) -> Iterator[Path]:
+    """The folder the red runs in, holding the frozen candidate, at the place root holds in the candidate. A tree identity
+    reads the candidate's files from root, and a command that admitted root passes the top level it read (t-1142)."""
     if identity.startswith("commit:"):
-        with _commit_folder(identity.removeprefix("commit:"), root, home) as folder:
+        with _commit_folder(
+            identity.removeprefix("commit:"), root, home, toplevel
+        ) as folder:
             yield folder
         return
     if identity.startswith("tree:"):
-        with _tree_folder(identity, root, home) as folder:
+        with _tree_folder(identity, root, home, toplevel) as folder:
             yield folder
         return
     raise SnapshotRefused(
@@ -95,8 +101,10 @@ def _scratch(project_root: Path, home: Path) -> TemporaryDirectory[str]:
 
 
 @contextmanager
-def _commit_folder(commit: str, root: Path, home: Path) -> Iterator[Path]:
-    repository, prefix = _repository_and_prefix(root)
+def _commit_folder(
+    commit: str, root: Path, home: Path, toplevel: Toplevel | None = None
+) -> Iterator[Path]:
+    repository, prefix = _repository_and_prefix(root, toplevel)
     with _scratch(repository, home) as scratch:
         folder = Path(scratch) / "frozen"
         added = git_in(
@@ -130,8 +138,10 @@ def _commit_folder(commit: str, root: Path, home: Path) -> Iterator[Path]:
 
 
 @contextmanager
-def _tree_folder(identity: str, root: Path, home: Path) -> Iterator[Path]:
-    listing = identity_listing(root)
+def _tree_folder(
+    identity: str, root: Path, home: Path, toplevel: Toplevel | None = None
+) -> Iterator[Path]:
+    listing = identity_listing(root, toplevel)
     if isinstance(listing, Unreadable):
         raise SnapshotRefused(
             what=f"the candidate files cannot be listed ({listing.reason})",
@@ -263,18 +273,32 @@ def _tree_entries(
     return entries
 
 
-def _repository_and_prefix(root: Path) -> tuple[Path, Path]:
-    top = git_in(root, "rev-parse", "--show-toplevel", timeout=GIT_TIMEOUT_S)
+def _repository_and_prefix(
+    root: Path, toplevel: Toplevel | None = None
+) -> tuple[Path, Path]:
+    """The repository holding root and root's folder inside it. A command that admitted root passes the top level it read,
+    so git is not asked for it again (t-1142); without it the top level is asked here."""
+    if toplevel is None:
+        top = git_in(root, "rev-parse", "--show-toplevel", timeout=GIT_TIMEOUT_S)
+        repository = None if top.code != 0 else Path(top.stdout.decode().strip())
+        top_detail = _detail(top)
+    else:
+        repository = None if toplevel.path is None else Path(toplevel.path)
+        # The admitted read exited 0; base words a failing prefix read with the detail of its successful top-level read,
+        # which is git's exit line when git printed nothing (t-1142 round 4: the same text as base).
+        top_detail = (
+            "git exited 0"
+            if toplevel.path is not None
+            else "the root is not inside a work tree"
+        )
     prefix = git_in(root, "rev-parse", "--show-prefix", timeout=GIT_TIMEOUT_S)
-    if top.code != 0 or prefix.code != 0:
+    if repository is None or prefix.code != 0:
         raise SnapshotRefused(
-            what=f"{root} is not inside a git repository ({_detail(top)})",
+            what=f"{root} is not inside a git repository ({top_detail})",
             why="a commit candidate is checked out from its repository",
             how="run the answer inside the project the packet froze",
         )
-    return Path(top.stdout.decode().strip()), Path(
-        prefix.stdout.decode().strip() or "."
-    )
+    return repository, Path(prefix.stdout.decode().strip() or ".")
 
 
 def _relative_to(root: Path, base: Path) -> Path:

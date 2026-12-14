@@ -9,6 +9,7 @@ from nwexpress.application.bound_text import bound_text
 from nwexpress.application.how_line import HowLine
 from nwexpress.application.request_example import RequestExample
 from nwexpress.domain.acceptance_domains import AcceptanceDomains
+from nwexpress.domain.declared_test_changes import DeclaredTestChanges
 from nwexpress.domain.refusal import Refusal
 from nwexpress.domain.refusal_id import RefusalId
 from nwexpress.domain.request_card import RequestCard
@@ -72,6 +73,14 @@ class RequestWriter:
                 what="--title holds more than one line",
                 why="the title is the heading of the request, and a heading is one line",
                 how=f"give the title on one line: {example}",
+            )
+        invalid = DeclaredTestChanges.invalid_lines(sections.test_changes or "")
+        if invalid:
+            raise Refusal(
+                refusal_id=RefusalId.PART_INVALID,
+                what=f"--test-changes holds {len(invalid)} line(s) with no glob, kind or reason: {' ; '.join(invalid)}",
+                why="the reviewer judges each test change outside the declaration by its glob, its kind and its reason, so a line without one of them declares nothing the reviewer can read, and the verb writes nothing",
+                how=f"write each line as GLOB, KIND and REASON separated by a vertical bar, for example tests/golden/greet.json | regenerate golden | the greeting text changed, then run request again: {example}",
             )
         text = bound_text(
             "templates/request.md",

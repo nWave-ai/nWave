@@ -4,8 +4,11 @@ argument-hint: '[observed defect]'
 ---
 # NW-BUGFIX
 
-Load `nw-bugfix`, `nw-auto` and `nw-role-invocation`. Report the affected baseline
+Read `~/.claude/skills/nw-bugfix/SKILL.md`, `~/.claude/skills/nw-auto/SKILL.md` and `~/.claude/skills/nw-role-invocation/SKILL.md`. Report the affected baseline
 before authoring the regression oracle or changing production code.
+
+When the cause and the correction are already shown and are one small change, follow the short path in `nw-bugfix`
+and skip the full route below. Otherwise the full route applies.
 
 Load `nw-nwdes` and use nwdes as the delivery route. Invoke the native installed
 Product Owner with the observed defect verbatim and its generated prompt.

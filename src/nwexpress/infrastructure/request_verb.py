@@ -1,7 +1,7 @@
 """The shell of `nwexpress request`: it reads the four sections, asks the request writer for the document text, and writes it.
 
-The request writes only into the workspace and runs before init: like init, it is admitted by the delivery-root guard, not by the
-resolver, so its example line names the repository the call named.
+The request writes only into the run's decision folder, which lives in the lane. From a checkout other than the lane of a live run it
+is refused with the same lane rule as prompt and record, before any write, and the line it prints runs from the lane.
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 
 
 def run_request(cli: Cli, arguments, identity: RunIdentity) -> int:
+    cli.admit_lane(identity, "request")
     cli._how.bind_run(identity.feature, lambda: identity.repo)
 
     directory = identity.state
@@ -34,6 +35,7 @@ def run_request(cli: Cli, arguments, identity: RunIdentity) -> int:
             "deliver": arguments.deliver,
             "decisions": arguments.decisions,
             "acceptance": arguments.acceptance,
+            "test_changes": arguments.test_changes,
         }
     )
     sections = RequestSections(
@@ -42,12 +44,13 @@ def run_request(cli: Cli, arguments, identity: RunIdentity) -> int:
         deliver=read["deliver"],
         decisions=read["decisions"],
         acceptance=read["acceptance"],
+        test_changes=read["test_changes"],
         scratch=arguments.scratch
         if arguments.scratch is not None
         else str(directory.resolve() / SCRATCH_FOLDER),
     )
     files = RequestFiles()
-    decision = identity.decision_under(Path.cwd())
+    decision = identity.decision
     document = RequestFile(decision)
     text = RequestWriter(how).plan(
         card=arguments.card,
@@ -58,6 +61,8 @@ def run_request(cli: Cli, arguments, identity: RunIdentity) -> int:
         force=arguments.force,
         domains_required=request_domains_required(Path.cwd(), Path.home()),
     )
+    if identity.open_workspace().is_initialized():
+        cli._initialized(identity)
     document.apply(text)
     sentences = len(RequestSentences.from_text(text).sentences)
     print(f"wrote {document.path} with {sentences} numbered sentences")

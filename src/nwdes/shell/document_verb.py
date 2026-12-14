@@ -23,6 +23,7 @@ from nwcore.domain.documents.product_sources import ProductSources
 from nwcore.domain.location import protected_place
 from nwcore.domain.paths.locator import split_locator
 from nwcore.examine.resolve import resolved_examine_level
+from nwcore.junit.mutants import read_mutants
 from nwcore.record.empty import EMPTY
 from nwcore.record.record import Record
 from nwcore.result.checks import checked
@@ -421,8 +422,50 @@ def _place_defects(tiers, args, directory, adr_directory):
     return tuple(found.values())
 
 
+def _mutants_defects(args, ports: DocumentPorts):
+    """Refuse a slice set whose --mutants names no file or no readable JSON list of mutants (t-1132).
+    The oracle approval reads the same file again and keeps its own refusal."""
+    declared = getattr(args, "mutants", None) if args.verb == "slice" else None
+    if not declared:
+        return ()
+    confined = ports.confinement((declared,))
+    if isinstance(confined, Refused):
+        return tuple(confined.defects)
+    raw = ports.file(str(Path(args.repo_root) / declared))
+    if isinstance(raw, Missing):
+        return (
+            Defect(
+                f"MissingFact: --mutants {declared}",
+                f"{declared} does not exist, so no mutant can be read and no identity can be targeted.",
+                f"Create {declared} as a JSON list of {{path, old, new, targets}} mutants, then rerun "
+                "the same nwdes slice set command.",
+            ),
+        )
+    if isinstance(raw, Unreadable):
+        return (
+            Defect(
+                f"InputUnreadable: {declared}",
+                f"{declared} could not be read: {raw.reason}.",
+                "Make the file readable as UTF-8, then rerun the same nwdes slice set command.",
+            ),
+        )
+    if read_mutants(raw) is None:
+        return (
+            Defect(
+                f"MutantsMalformed: --mutants {declared}",
+                f"{declared} is not a JSON list of mutant objects with exactly the keys path, old, new "
+                "and targets, so no mutant can be read.",
+                f"Write {declared} as a JSON list whose objects have exactly the keys path, old, new and "
+                "targets (targets a non-empty list of identities), then rerun the same nwdes slice set "
+                "command.",
+            ),
+        )
+    return ()
+
+
 def _document(args, ports: DocumentPorts, initial=(), raw=None, existing=None):
     defects = [*initial]
+    defects.extend(_mutants_defects(args, ports))
     brand = _brand(ports)
     args.prepared_brand = brand
     configuration_ready = (

@@ -7,9 +7,9 @@ argument-hint: '[question]'
 
 # NW-BUDDY
 
-Load only the matching narrow knowledge skill:
+Read only the matching narrow knowledge skill:
 
-- `nw-buddy-command-catalog` for command choice;
+- `~/.claude/skills/nw-buddy-command-catalog/SKILL.md` for command choice;
 - `nw-rigor` for review rounds, examine level, models, documents, hosts and explicit Codex or Claude model configuration;
 - `nw-auto` for delivery authority, LLM-owned S/M/L assessment, wave choice and interaction level;
 - `nw-swarm` for running several lanes in parallel with one lane orchestrator each;

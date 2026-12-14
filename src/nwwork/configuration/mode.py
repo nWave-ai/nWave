@@ -28,6 +28,7 @@ NWWORK_MODE = ConfigurationMode(
     keys=(
         COMMON.key(common_keys.LANES_TRUNK),
         COMMON.key(common_keys.LANES_ROOT),
+        COMMON.key(common_keys.LANES_OPEN_LIMIT),
         # No default is declared here: layout_in_effect builds it from lanes.root (ADR-CORE-003 A2 row 22).
         ConfigKey(LANES_LAYOUT, layout_check, None, tiers=REPOSITORY_TIERS),
         ConfigKey(

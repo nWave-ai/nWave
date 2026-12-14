@@ -49,6 +49,9 @@ nwave-ai --version
 nwave-ai outcomes [--registry PATH] register | check
 
 nwave-ai plugin <list|install|uninstall> [name]
+nwave-ai plugin check <folder>
+nwave-ai plugin add <repository> <commit> [--digest <archive-digest> --by <name>]
+nwave-ai plugin status
 
 nwave-ai tests run [--root DIR] [--declaration FILE] [--class NAME] [--timeout SECONDS]
                    [--receipt FILE] (NAME [ARG ...] | -- COMMAND [ARG ...])
@@ -740,7 +743,7 @@ source ~/.zshrc
 The following subcommands are supported but are not part of the everyday user surface. Refer to their sources or existing documentation for details:
 
 - **outcomes** — Register / check shipped outcomes (Tier-1 collision detection). See **[Outcomes CLI Reference](./outcomes-cli.md)**.
-- **plugin** — Install, uninstall, or list nWave tool plugins.
+- **plugin** — Install, uninstall, list, or check nWave tool plugins. `plugin check <folder>` checks a plugin folder whole and prints every defect at once, with no install step and no network: a folder that passes prints one ok line and exits 0. `plugin add <repository> <commit>` fetches the archive of a full 40-character commit of a GitHub repository (`OWNER/NAME`) over anonymous HTTPS, checks the plugin folder, copies it to the account plugin folder, and records the repository, commit, version and both digests in the project's `.nwave/plugins.lock.json`. An added plugin is not used until a named person approves it: the add prints the archive digest and the command that approves it, `plugin add <repository> <commit> --digest <archive-digest> --by <name>`, and that command records the name and the time in the lock; the digest must be the archive digest of the archive fetched, and the first approval of an entry stays. The name has one to 100 characters on one line, with no control character. A fetched archive that differs from the one the lock records for the same commit is refused, also when only its compression differs, until the same command approves the new digest; an approval never moves to another commit or repository. A refused add installs nothing and leaves the lock as it was. `plugin status` shows, for each plugin the lock names, its repository, commit, version, both digests, its approval (who and when, or not approved) and whether the installed copy is the locked copy (admitted, changed, missing); it reads the lock and the account folder and writes nothing.
 - **tests** — Run a test command through the test queue of the account (`tests run`; one queue per account, two accounts on one machine do not coordinate) and list the tests a change selects (`tests select`). See **[Test Queue and Test Selector Reference](./test-queue-and-selector.md)**.
 
 ---

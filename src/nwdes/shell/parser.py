@@ -11,7 +11,7 @@ from nwdes.shell.nwdes_parser import NwdesParser
 from nwdes.shell.role_text import RoleText
 
 
-_INSPECTION_TRAILING = {"PATH": "*", "-- ARGV": argparse.REMAINDER}
+_INSPECTION_TRAILING = {"PATH": "*", "NAME": 1, "-- ARGV": argparse.REMAINDER}
 
 
 def _role_parser(entry, kind, *, replay=False):
@@ -21,8 +21,8 @@ def _role_parser(entry, kind, *, replay=False):
             leaf = commands.add_parser(command.action, add_help=False)
             leaf.set_defaults(examination_action=command.action)
             for argument in command.arguments:
-                if argument.flag == "--workspace":
-                    leaf.add_argument("--workspace", required=True)
+                if argument.flag.startswith("--") and argument.flag != "-- ARGV":
+                    leaf.add_argument(argument.flag, required=True)
                 else:
                     leaf.add_argument(
                         "arguments", nargs=_INSPECTION_TRAILING[argument.flag]
@@ -153,6 +153,7 @@ def _parser(*, replay=False):
                 "expected",
                 "candidate",
                 "min-free-gib",
+                "authorized-by",
             ):
                 entry.add_argument("--" + option)
             continue

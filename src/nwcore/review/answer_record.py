@@ -24,4 +24,5 @@ class Answer:
     remediation: str = ""
     stage: str = ""
     mechanical: str = ""
+    answer_kind: str = ""
     journal_records: int = 0

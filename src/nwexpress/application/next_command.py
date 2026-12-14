@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from nwexpress.application.workspace_lines import awaiting_line, stale_line_of
+from nwexpress.domain import review_gate
 from nwexpress.domain.kit import UnknownKit
 from nwexpress.domain.next_decision import NextDecision
 from nwexpress.domain.ready_step import ReadyStep
@@ -19,6 +20,8 @@ from nwexpress.domain.ready_step import ReadyStep
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from nwcore.domain.sizes.size import Size
+    from nwcore.domain.sizes.size_rules import SizeRules
     from nwcore.handoff import RecordedStep
     from nwcore.mode import Mode
     from nwexpress.application.how_line import HowLine
@@ -62,3 +65,26 @@ def next_decision(facts: NextFacts, how: HowLine) -> NextDecision:
 def _stale(workflow: Mode, records: Sequence[RecordedStep]) -> tuple[str, ...]:
     line = stale_line_of(workflow, records)
     return () if line is None else (line,)
+
+
+def review_cycle_line(
+    step_id: str,
+    size: Size | None,
+    rules: SizeRules,
+    how: HowLine,
+    *,
+    review_holds: bool,
+) -> str | None:
+    """The line `next` prints under a step the independent review guards, so the executor learns the cycle before the record is refused.
+
+    None for a step the gate does not guard at this size, and once an accepted verdict holds for the frozen candidate: the review is
+    closed, so the step ahead is the record itself. The gate is the one that refuses the record, asked the same questions.
+    """
+    if review_holds or not review_gate.applies(step_id, size, rules):
+        return None
+    return (
+        "before this record: the independent review must hold for the candidate on disk. An accepted review of the frozen candidate "
+        "may still hold for a change that is prose only or a fix of the cited form findings; the record decides whether it does. Otherwise commit "
+        f"the change, print the review packet with {how.command('packet', '--kind', 'review', *how.run_args())}, have the independent "
+        "reviewer answer it and close it with review close; this record is refused until a verdict holds for that candidate."
+    )

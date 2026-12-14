@@ -47,3 +47,5 @@ class RefusalKind(Enum):
     EXCLUDE_UNWRITABLE = "exclude-unwritable"
     WRITE_FAILED = "write-failed"
     UNDO_UNAVAILABLE = "undo-unavailable"
+    OPEN_LIMIT_HELD = "open-limit-held"
+    COUNTED_LANES_UNREADABLE = "counted-lanes-unreadable"

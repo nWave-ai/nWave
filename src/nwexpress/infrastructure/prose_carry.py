@@ -13,7 +13,10 @@ from typing import TYPE_CHECKING
 from nwcore.git.git_run import GitNotRun
 from nwcore.git.invoke import invoke
 from nwcore.review.file_reason import FileReason
+from nwcore.review.form_fix_decision import form_fix_only
+from nwcore.review.not_form_fix_only import NotFormFixOnly
 from nwcore.review.not_prose_only import NotProseOnly
+from nwcore.review.path_pattern import covers
 from nwcore.review.prose_decision import prose_only
 from nwcore.review.prose_rules import ProseRules
 from nwexpress.configuration.locations import LOCATIONS
@@ -28,6 +31,8 @@ from nwexpress.infrastructure.declared_tiers import prose_roots_declared
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from nwcore.review.form_fix_only import FormFixOnly
+    from nwcore.review.form_fix_site import FormFixSite
     from nwcore.review.prose_only import ProseOnly
 
 COMMIT_PREFIX = "commit:"
@@ -58,6 +63,31 @@ class ProseCarry:
         if isinstance(decided, NotProseOnly):
             return NotProseOnly((*changes.unread, *decided.reasons))
         return NotProseOnly(changes.unread) if changes.unread else decided
+
+    def form_fix(
+        self, root: Path, accepted: str, observed: str, sites: tuple[FormFixSite, ...]
+    ) -> FormFixOnly | NotFormFixOnly:
+        """Whether the change from the accepted candidate to the observed one fixes the cited form findings and nothing else.
+        A brief written after an accepted review is not part of the fix (owner decision of 4 Dec 2026), so it is set aside."""
+        history = _history_reason(root, accepted, observed)
+        if history is not None:
+            return NotFormFixOnly((history,))
+        changes = read_changes(
+            root,
+            accepted.removeprefix(COMMIT_PREFIX),
+            observed.removeprefix(COMMIT_PREFIX),
+        )
+        if isinstance(changes, FileReason):
+            return NotFormFixOnly((changes,))
+        files = tuple(
+            change
+            for change in changes.files
+            if not any(covers(pattern, change.path) for pattern in BRIEF_PATTERNS)
+        )
+        decided = form_fix_only(files, sites)
+        if isinstance(decided, NotFormFixOnly):
+            return NotFormFixOnly((*changes.unread, *decided.reasons))
+        return NotFormFixOnly(changes.unread) if changes.unread else decided
 
 
 def _history_reason(root: Path, accepted: str, observed: str) -> FileReason | None:

@@ -23,14 +23,16 @@ from functools import cached_property
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
+from nwcore.adapters.checkout_reads import CheckoutReads
 from nwcore.adapters.git_query import git_output
-from nwcore.adapters.lane import worktree_git
+from nwcore.adapters.head_read import HeadRead, read_head
 from nwcore.configuration import ConfigurationLocations
 from nwcore.domain.command_spec.argument_spec import ArgumentSpec
 from nwcore.domain.lane.git_hooks_error import GitHooksError
 from nwcore.git.git_run import GitResult
 from nwcore.git.invoke import invoke
 from nwcore.result.outcome import Refused
+from nwexpress.configuration.git_private import PRIVATE_GIT_PATH
 from nwexpress.configuration.locations import LOCATIONS
 from nwexpress.domain.delivery_root import LaneFacts, unreadable_root_refusal
 from nwexpress.domain.refusal import Refusal
@@ -59,14 +61,6 @@ def _unlocatable(feature: str, refused: Refusal, reader: str) -> Refusal:
     )
 
 
-def _common_directory(checkout: Path) -> Path | None:
-    """The common git directory of the checkout: the primary checkout's .git for a linked worktree, or None when git cannot tell."""
-    try:
-        return Path(worktree_git.common_directory(checkout))
-    except GitHooksError:
-        return None
-
-
 def _git_refuses_checkout(checkout: Path) -> bool:
     """True when git runs and answers that the folder is not a git checkout. False when git answers it is one, or cannot run
     at all: that is the unreadable-input refusal of the reader that asks git, not a root judged as a worktree."""
@@ -79,7 +73,7 @@ def private_folder(checkout: Path) -> Path:
     A lane's private folder lives in its worktree's git directory, so it ends with the lane."""
     answer = git_output(
         checkout,
-        ("rev-parse", "--git-path", "nwdes"),
+        ("rev-parse", "--git-path", PRIVATE_GIT_PATH),
         environment=None,
         how="run the command from a checkout that git can read, then run it again",
     )
@@ -132,11 +126,12 @@ class RunIdentity:
     repo: Path
     home: Path
     named_repo: bool
-    is_prefeature: Callable[[Path, str, str], bool]
+    is_prefeature: Callable[[Path, str, str, CheckoutReads, HeadRead | None], bool]
     relative_document: Callable[[Path, Path, str, str, ConfigurationLocations], str]
     render: Callable[..., str] = _plain_command
     render_in: Callable[..., str] = _plain_command_in
     refused_call: Callable[[Path], Sequence[str]] = _no_refused_call
+    guarded: bool = False
 
     @cached_property
     def locations(self) -> ConfigurationLocations:
@@ -175,6 +170,14 @@ class RunIdentity:
 
     @cached_property
     def root(self) -> Path:
+        """The clone root of the run, resolved from the base's own per-command answers (see _root_from)."""
+        return self._root_from(lambda: self.prefeature_run_lane, lambda: self.repo_head)
+
+    def _root_from(
+        self,
+        lane_of: Callable[[], Path | None],
+        head_of: Callable[[], HeadRead | None],
+    ) -> Path:
         """The clone root of the run: the repository itself when none is named, else the lane folder when it exists, else the
         repository when it is the pre-feature copy of a live lane run or the run record is anchored there, else a refusal. A named
         folder git does not read as a checkout is refused as a root that may be the primary checkout. A closed lane keeps no
@@ -183,16 +186,16 @@ class RunIdentity:
             return self.repo
         if self.lane.is_dir():
             return self.lane
-        if self.prefeature_run_lane is not None:
+        if lane_of() is not None:
             return self.repo
-        if _git_refuses_checkout(self.repo):
+        if self._refuses_checkout(self.repo):
             raise unreadable_root_refusal(
                 str(self.repo.resolve()),
                 self.lane_remedy("<checkout>", f"<checkout>/lanes/{self.feature}"),
             )
-        if self._anchored_here():
+        if self._anchored_with(head_of):
             return self.repo
-        recorded = self._recorded_top_elsewhere()
+        recorded = self._recorded_top_elsewhere_with(head_of)
         if recorded is not None:
             raise Refusal(
                 refusal_id=RefusalId.POLICY_REFUSED,
@@ -230,12 +233,48 @@ class RunIdentity:
         )
 
     @cached_property
+    def reads(self) -> CheckoutReads:
+        """The facts this command reads about its checkouts, each asked once (t-1142, round 5). HEAD and the branch are not
+        held here; they are read once as a value (repo_head) and passed on (t-1158)."""
+        return CheckoutReads(PRIVATE_GIT_PATH)
+
+    @property
+    def repo_head(self) -> HeadRead | None:
+        """The HEAD answers of the named checkout for the pre-feature decision. A guarded verb (pinned by pin_guarded) reads
+        git on every access, so no read after a change sees a held answer (t-1158). A non-guarded verb keeps the base's
+        per-command answer, unchanged."""
+        if self.guarded:
+            return self._read_repo_head()
+        return self._cached_repo_head
+
+    @cached_property
+    def _cached_repo_head(self) -> HeadRead | None:
+        return self._read_repo_head()
+
+    def _read_repo_head(self) -> HeadRead | None:
+        """The HEAD answers of the named checkout, asked of git now, or None when the checkout is not a linked worktree
+        (the decision then reads no HEAD, as the base did)."""
+        try:
+            top = self.reads.toplevel(self.repo)
+            if top is None or not self.reads.linked(top):
+                return None
+        except GitHooksError:
+            return None
+        return read_head(top)
+
+    @cached_property
+    def common_directory(self) -> Path | None:
+        """The common git directory of the named checkout, asked once per run: primary_lane and prefeature_run_lane both
+        read it, and git answers the same question the same way within one command (t-1142)."""
+        return self.reads.common(self.repo)
+
+    @cached_property
     def primary_lane(self) -> Path | None:
         """The lane folder of this feature in the primary checkout of the named repository, when the named checkout is a linked
         worktree whose primary holds that lane: the run lives there, so the command runs there. None otherwise."""
         if not self.named_repo:
             return None
-        common = _common_directory(self.repo)
+        common = self.common_directory
         if common is None:
             return None
         primary = common.parent
@@ -248,6 +287,9 @@ class RunIdentity:
 
     @cached_property
     def prefeature_run_lane(self) -> Path | None:
+        return self._prefeature_lane(lambda: self.repo_head)
+
+    def _prefeature_lane(self, head_of: Callable[[], HeadRead | None]) -> Path | None:
         """The lane folder of the live run this named repository is the pre-feature copy of, or None.
 
         A probe makes its pre-feature copy as a linked worktree at the base commit (prefeature_worktree). The copy holds no
@@ -256,7 +298,7 @@ class RunIdentity:
         init (is_prefeature_root), so a copy of another run is not located here."""
         if not self.named_repo:
             return None
-        common = _common_directory(self.repo)
+        common = self.common_directory
         if common is None:
             return None
         primary = common.parent
@@ -275,7 +317,11 @@ class RunIdentity:
         if baseline.top is None or baseline.sha is None:
             return None
         if self.is_prefeature(
-            self.repo, str(Path(baseline.top).resolve()), baseline.sha
+            self.repo,
+            str(Path(baseline.top).resolve()),
+            baseline.sha,
+            self.reads,
+            head_of(),
         ):
             return lane
         return None
@@ -299,21 +345,25 @@ class RunIdentity:
             return None
         return BaselineStore(workspace).read()
 
-    def _anchored_here(self) -> bool:
+    def _anchored_with(self, head_of: Callable[[], HeadRead | None]) -> bool:
         """The base's anchor rule (require_delivery_root, infrastructure/cli.py:956): the workspace of the run is initialized
         and recorded the repository top R where init ran. This reads the workspace, the one branch of the resolution that does."""
         baseline = self._recorded_baseline()
-        return baseline is not None and self._anchors_here(baseline)
+        return baseline is not None and self._anchors_with(baseline, head_of)
 
-    def _recorded_top_elsewhere(self) -> str | None:
+    def _recorded_top_elsewhere_with(
+        self, head_of: Callable[[], HeadRead | None]
+    ) -> str | None:
         """The top the run's workspace records in this repository when that top is another repository and this repository is
         not its pre-feature copy; None when no workspace is recorded here or the root is anchored here."""
         baseline = self._recorded_baseline()
-        if baseline is None or self._anchors_here(baseline):
+        if baseline is None or self._anchors_with(baseline, head_of):
             return None
         return baseline.top
 
-    def _anchors_here(self, baseline: Baseline) -> bool:
+    def _anchors_with(
+        self, baseline: Baseline, head_of: Callable[[], HeadRead | None]
+    ) -> bool:
         top = baseline.top
         # No recorded top (a workspace initialized before baselines, or in a repository with no commit) makes the root
         # itself the anchor in effect, as base's require_delivery_root does (domain/delivery_root.py, anchor_in_effect).
@@ -321,7 +371,11 @@ class RunIdentity:
             return True
         # The workspace's own pre-feature copy (a linked worktree of the anchor's repository at the base commit) is the anchor's run.
         return baseline.sha is not None and self.is_prefeature(
-            self.repo, str(Path(top).resolve()), baseline.sha
+            self.repo,
+            str(Path(top).resolve()),
+            baseline.sha,
+            self.reads,
+            head_of(),
         )
 
     def state_under(self, root: Path) -> Path:
@@ -329,9 +383,34 @@ class RunIdentity:
         checkout's private folder (ADR-CORE-003 Amendment 3, C1 as amended by Main: one folder per feature). The child's name
         comes from the location rows; the private folder is git's answer. The folder holds the record, the locks, the kit,
         the output and the probe trees, and ends with the lane."""
-        return private_folder(root).joinpath(
+        return self._private_folder_of(root).joinpath(
             *LOCATIONS.segments("git.private.nwexpress"), self.feature
         )
+
+    @cached_property
+    def _private_folders(self) -> dict[str, Path]:
+        """The git private folder of each checkout this run asks about, read from git once per checkout. Git's answer
+        cannot change while the verb runs, so a second question about the same checkout is not a second git call (t-1142)."""
+        return {}
+
+    def _refuses_checkout(self, checkout: Path) -> bool:
+        """True when git answers that the folder is not a git checkout. The command's grouped checkout facts decide it when
+        git answers them; otherwise the question of _git_refuses_checkout is asked, which keeps its base answer."""
+        if self.reads.facts(checkout) is not None:
+            return False
+        return _git_refuses_checkout(checkout)
+
+    def _private_folder_of(self, root: Path) -> Path:
+        folders = self._private_folders
+        key = str(root)
+        if key not in folders:
+            facts = self.reads.facts(root)
+            folders[key] = (
+                private_folder(root)
+                if facts is None
+                else (root / facts.private.strip()).resolve()
+            )
+        return folders[key]
 
     def decision_under(self, root: Path) -> Path:
         """The decision folder of the run under root: the nwexpress child of the feature folder, which holds REQUEST
@@ -347,6 +426,26 @@ class RunIdentity:
         own tree (root) and keeps the record in the lane, so the lane's record is never taken for the copy's."""
         run_lane = self.prefeature_run_lane
         return self.root if run_lane is None else run_lane
+
+    def pin_guarded(self) -> HeadRead | None:
+        """Resolves the root and the record root of a guarded verb from HEAD answers read once, at the start of its dispatch, and
+        pins both paths on this identity (t-1158). The identity keeps the two paths, not the answers: the answers are read by
+        the first decision that needs them and returned to the caller as a value. From here on repo_head reads git on each
+        access, so a read after a change sees it, and no derived root or record root is read again from it."""
+        read: list[HeadRead | None] = []
+
+        def head_of() -> HeadRead | None:
+            if not read:
+                read.append(self._read_repo_head())
+            return read[0]
+
+        lane = self._prefeature_lane(head_of)
+        root = self._root_from(lambda: lane, head_of)
+        self.__dict__["prefeature_run_lane"] = lane
+        self.__dict__["root"] = root
+        self.__dict__["record_root"] = root if lane is None else lane
+        object.__setattr__(self, "guarded", True)
+        return read[0] if read else None
 
     @cached_property
     def state(self) -> Path:
@@ -382,7 +481,7 @@ def resolve_run(  # noqa: PLR0913, PLR0917 - each argument is one declared input
     render_in: Callable[..., str] = _plain_command_in,
     refused_call: Callable[[Path], Sequence[str]] = _no_refused_call,
     *,
-    is_prefeature: Callable[[Path, str, str], bool],
+    is_prefeature: Callable[[Path, str, str, CheckoutReads, HeadRead | None], bool],
     relative_document: Callable[[Path, Path, str, str, ConfigurationLocations], str],
 ) -> RunIdentity:
     """The run named by --feature and --repo-root. No configuration is read here: the values are read when they are used."""

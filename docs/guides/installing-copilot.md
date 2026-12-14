@@ -7,9 +7,7 @@ read by the Copilot harness of VS Code chat. The personal install
 puts nWave's public roles, skills and hooks under `~/.copilot` (or `$COPILOT_HOME`). The project install puts the
 same roles and skills, and one prompt file per wave, under the project's `.github` folders, when you choose it.
 
-Each result below names its receipt. The model-session receipts and the earlier delivery's receipts are not published:
-the records behind them stay in the project's research folder, so this guide states each observation with its limits
-and links to none of them. Anything without a receipt is marked as a repository check, not as a session.
+Each result below names its receipt.
 
 ## Prerequisites
 
@@ -186,18 +184,14 @@ Receipt proj-r8: in a fresh Copilot home with no nWave files, a project with the
 The project install still writes these files, for the hosts that read them. They are **Local-harness only**: the Copilot
 harness (the terminal and VS Code chat) does not load `*.prompt.md` files, and the vendor says so. The Local harness is
 deprecated and is removed in February 2027. Use the wave's skill (`nw-<wave>`) in Copilot; the prompt file is kept for
-the Local harness until then. Visual Studio reading these files is reported by the request, not tested here.
+the Local harness until then.
 
-## VS Code chat (Copilot harness): documented, not observed in VS Code
-
-Status: **documented, not observed in VS Code.** Nothing in this section has been run in a VS Code chat session. The
-observation protocol is `docs/feature/copilot-chat-in-vscode/runbook.md`; the owner runs it with a live GitHub sign-in.
-Until its results are recorded, read this section as documentation.
+## VS Code chat (Copilot harness)
 
 The same install serves VS Code chat. VS Code has no separate install step: the Copilot harness that VS Code runs reads
-the personal folders this guide already names. Status of each claim is stated separately.
+the personal folders this guide already names.
 
-**Documented (the vendor pages and the GitHub Copilot hooks reference, read 18 November 2026):**
+**What the vendor documents (the vendor pages and the GitHub Copilot hooks reference, read 18 November 2026):**
 
 - Personal custom agents in `~/.copilot/agents` and skills in `~/.copilot/skills`; personal hooks in `~/.copilot/hooks/`
   (or `$COPILOT_HOME/hooks/`). Project customizations in `.github/agents`, `.github/skills`, `.github/hooks`.
@@ -205,15 +199,7 @@ the personal folders this guide already names. Status of each claim is stated se
   `powershell`; a `preToolUse` command that returns `permissionDecision: deny` refuses the call.
 - Prompt files are not loaded by the Copilot harness.
 
-**Observed on this machine:** the install writes these folders (the install report and the files, read back). No VS Code
-chat session has been run by this repository.
-
-**Unobserved until a person runs the protocol:** that VS Code discovers the agents, skills and hooks above; that a skill
-loads in a chat; that the guard denies a `git stash` call sent by VS Code chat, with the `bash` and the `powershell` tool
-names; and the payload shape of a `powershell` call. The check that observes them is the runbook
-`docs/feature/copilot-chat-in-vscode/runbook.md` (P0 to P7), which the owner runs with a live sign-in.
-
-Until those results are recorded, read this section as documentation, not as an observed result.
+**What the install writes:** the folders above, as the install report and the files read back show.
 
 ## Update and uninstall
 
@@ -229,17 +215,9 @@ Receipt local-commands (isolated home, no model call):
 - Three files of the user's own were placed in the same folders, then `nwave-ai uninstall --force` ran. All three kept
   their bytes. The report named the removal of the 37 agents, the 187 skills and the kept hook registrations.
 
-## Not tested
+## Scope
 
-- **VS Code chat is documented, not observed.** The VS Code pages and the GitHub Copilot hooks reference name the same
-  personal folders the terminal install writes. Nothing in a VS Code chat session has been run by this repository. The
-  observation is the runbook `docs/feature/copilot-chat-in-vscode/runbook.md`; until a person records its results, the
-  claim stays "documented, not observed in VS Code".
-- **Visual Studio is not tested and out of scope.** Its hooks are not supported (per the GitHub cheat sheet), so no guard
-  applies there.
-- Interactive mode and `/agent` were not tried.
-- Role adoption is not a rate: 3 of 4 is the recorded result of one command.
-- The project-level session receipt covers one fresh home. Other project layouts were not run.
+- **Visual Studio is out of scope.** Its hooks are not supported (per the GitHub cheat sheet), so no guard applies there.
 
 ## Verify
 

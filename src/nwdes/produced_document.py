@@ -1,14 +1,15 @@
 """The decision to place a produced document: its kind, its name, its scope, and the folder it lands in (pure).
 
 A role hands nwdes a document by kind and name; nwdes places it at the folder the kind resolves to. This module decides
-whether the request may be placed at all. ProducedDocument.of judges the request: the kind is one the location table
-declares, a feature or epic kind names its own feature or epic and a project kind names none, and the name is one file
-name (DocumentName refuses any other value at its constructor). destination_refusal judges the resolved place: a place
-inside a managed folder (the project folder, or the folder of one feature or epic) and below it, which holds a name nwdes
-owns, or a folder nwdes owns such as runs or drafts, at any depth, is refused; so is the ADR register file. An override
-can point a kind anywhere, and this check sees the place it resolves to. Comparison is by path component, so a sibling
-whose name only begins the same way (feature-notes beside feature) is not below it. Neither function reads a file, an
-environment variable or a configuration tier: the shell reads the folders and passes them in.
+whether the request may be placed at all. Location.of judges the kind and the scope: the kind is one the location table
+declares, and a feature or epic kind names its own feature or epic while a project kind names none. ProducedDocument.of
+adds the name, which is one file name (DocumentName refuses any other value at its constructor). A location query needs
+the kind and scope only, so it never names a file. destination_refusal judges the resolved place: a place inside a
+managed folder (the project folder, or the folder of one feature or epic) and below it, which holds a name nwdes owns, or
+a folder nwdes owns such as runs or drafts, at any depth, is refused; so is the ADR register file. An override can point
+a kind anywhere, and this check sees the place it resolves to. Comparison is by path component, so a sibling whose name
+only begins the same way (feature-notes beside feature) is not below it. Neither function reads a file, an environment
+variable or a configuration tier: the shell reads the folders and passes them in.
 """
 
 from __future__ import annotations
@@ -122,6 +123,36 @@ def destination_refusal(
 
 
 @dataclass(frozen=True)
+class Location:
+    """The kind a request names and the scope it takes, without a file name: what a location query needs."""
+
+    kind: str
+    scope: handoff.Feature | handoff.Epic | None
+
+    @classmethod
+    def of(
+        cls,
+        kind: str,
+        feature: str | None = None,
+        epic: str | None = None,
+    ) -> Built[Location] | Refused:
+        """The location the request names, or the refusal with what, why and how for the first rule it breaks."""
+        kinds = document_kinds(LOCATIONS.rows())
+        if kind not in kinds:
+            return refuse(
+                f"PartInvalid: --kind {kind!r}",
+                "nWave places no document of this kind; the location table declares only the kinds listed in HOW",
+                "use one of "
+                + ", ".join(kinds)
+                + "; a further kind is a row of the location table",
+            )
+        scope = _scope(kind, feature, epic)
+        if isinstance(scope, Refused):
+            return scope
+        return Built(cls(kind, scope.value))
+
+
+@dataclass(frozen=True)
 class ProducedDocument:
     kind: str
     name: DocumentName
@@ -136,22 +167,13 @@ class ProducedDocument:
         epic: str | None = None,
     ) -> Built[ProducedDocument] | Refused:
         """The document the request names, or the refusal with what, why and how for the first rule it breaks."""
-        kinds = document_kinds(LOCATIONS.rows())
-        if kind not in kinds:
-            return refuse(
-                f"PartInvalid: --kind {kind!r}",
-                "nWave places no document of this kind; the location table declares only the kinds listed in HOW",
-                "use one of "
-                + ", ".join(kinds)
-                + "; a further kind is a row of the location table",
-            )
-        scope = _scope(kind, feature, epic)
-        if isinstance(scope, Refused):
-            return scope
+        located = Location.of(kind, feature, epic)
+        if isinstance(located, Refused):
+            return located
         named = DocumentName.of(name)
         if isinstance(named, Refused):
             return named
-        return Built(cls(kind, named.value, scope.value))
+        return Built(cls(located.value.kind, named.value, located.value.scope))
 
     def place(self, folder: str) -> str:
         """The path of the document inside the folder its kind resolved to."""

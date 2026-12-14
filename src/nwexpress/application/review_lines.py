@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from nwcore.review.answer_kind import AnswerKind
 from nwcore.review.measured_finding import MeasuredFinding
 from nwcore.review.question_answer import QuestionAnswer
 from nwcore.review.review_log import ReviewLog, verdict_for
@@ -15,6 +16,9 @@ from nwcore.review.review_status import Holds
 
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from nwcore.review.answer_record import Answer
     from nwcore.review.review_packet import Packet
     from nwcore.review.review_status import ReviewStatus
 
@@ -99,6 +103,7 @@ def packet_lines(  # noqa: PLR0913 - one line per fact the reviewer needs; each 
     could_not_verify: tuple[str, ...] = (),
     answer_commands: tuple[str, ...] = (),
     difference: tuple[str, ...] = (),
+    declared: tuple[str, ...] = (),
 ) -> tuple[str, ...]:
     holding = (
         verdict_for(log, packet.candidate)
@@ -126,6 +131,7 @@ def packet_lines(  # noqa: PLR0913 - one line per fact the reviewer needs; each 
         ),
     ]
     lines.extend(difference)
+    lines.extend(declared)
     if packet.decision:
         lines.append(f"class decision: {packet.decision}")
     if stale:
@@ -146,7 +152,7 @@ def packet_lines(  # noqa: PLR0913 - one line per fact the reviewer needs; each 
         *(
             [
                 "How to answer: run the line of the row with your answer; replace each <placeholder> with real text. "
-                "A no needs expected and observed (a case row also a red command that fails on the candidate); "
+                "A no needs expected, observed and one kind (a case row also a red command that fails on the candidate); "
                 "a refused answer prints its row's line again. Then close once with the verdict command.",
                 *answer_commands,
             ]
@@ -231,3 +237,25 @@ def round_line(log: ReviewLog, limit: int, source: str) -> str:
     """The review round line with the measurement of this log: one definition shared with nwdes, read from the log alone."""
     metrics = ReviewMetrics.of(log.verdicts, measured_findings(log))
     return ReviewRounds.of(log.verdicts, limit, source).line(metrics)
+
+
+NOT_RECORDED = "not recorded"
+
+
+def no_kind_lines(answers: Mapping[str, Answer]) -> tuple[str, ...]:
+    """One line per kind the no answers of a candidate carry, naming each row; a no stored without a kind counts as not recorded."""
+    nos = {
+        question: answer
+        for question, answer in answers.items()
+        if answer.answer == QuestionAnswer.NO
+    }
+    kinds = (*(kind.value for kind in AnswerKind), NOT_RECORDED)
+    return tuple(
+        f"no by kind: {kind}: {', '.join(rows)}"
+        for kind in kinds
+        if (
+            rows := [
+                q for q, a in nos.items() if (a.answer_kind or NOT_RECORDED) == kind
+            ]
+        )
+    )

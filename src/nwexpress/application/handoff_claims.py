@@ -18,11 +18,12 @@ from nwcore.checks.kinds.identifiers import IdentifierSpec, decide_identifiers
 from nwcore.checks.kinds.symbol_mention import SymbolSpec, decide_symbol_mention
 from nwcore.domain.lane.git_diff_error import GitDiffError
 from nwcore.junit.test_name import TestName
+from nwexpress.domain.typed_counts import TypedCounts
 from nwexpress.infrastructure.baseline_store import change_of
 
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Mapping
 
     from nwexpress.domain.baseline import Baseline
 
@@ -43,16 +44,21 @@ class HandoffClaims:
     CODE = re.compile(r"`([^`]+)`")
     SYMBOL = re.compile(r"[A-Za-z_][\w.]*\(?\)?")
     SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+    COMMIT = re.compile(r"\b[0-9a-f]{7,40}\b")
 
     def __init__(
         self,
         baseline: Baseline,
         mapped: Iterable[str] = (),
         declared: Iterable[str] = (),
+        runs: Iterable[Mapping[str, int]] = (),
+        commits: Iterable[str] = (),
     ) -> None:
         self._baseline = baseline
         self._mapped = tuple(dict.fromkeys(TestName.of(item).key for item in mapped))
         self._declared = tuple(declared)
+        self._runs = tuple(runs)
+        self._commits = tuple(commits)
 
     def judge(self, text: str) -> ClaimsReport:
         sentences = self.split(text)
@@ -125,4 +131,32 @@ class HandoffClaims:
             decide_symbol_mention(SymbolSpec(name), sentence).value for name in tests
         ):
             reasons.append("a guarantee names no test of the change")
+        reasons += self._count_reasons(sentence)
+        reasons += self._commit_reasons(sentence)
         return reasons
+
+    def _count_reasons(self, sentence: str) -> list[str]:
+        """A stated count is backed when one recorded run holds it; a sentence that states no count is not checked here."""
+        runs = self._runs or ({},)
+        if any(TypedCounts.backed(sentence, run) for run in runs):
+            return []
+        return [
+            f"a count the recorded runs do not hold: {number} {word}"
+            for number, word in TypedCounts.stated(sentence)
+        ]
+
+    def _commit_reasons(self, sentence: str) -> list[str]:
+        """A commit the sentence names must be the frozen candidate or the base commit, or a prefix of one of them."""
+        return [
+            f"commit {token} is not the frozen candidate or the base commit"
+            for token in self.COMMIT.findall(sentence)
+            if self._is_commit_word(token)
+            and not any(commit.startswith(token) for commit in self._commits)
+        ]
+
+    @staticmethod
+    def _is_commit_word(token: str) -> bool:
+        """A hex word with a digit and a letter is a commit; a word of digits or of letters alone is not."""
+        return any(char.isdigit() for char in token) and any(
+            char.isalpha() for char in token
+        )

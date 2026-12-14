@@ -6,8 +6,9 @@ import json
 import sys
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
+from nwcore.adapters.checkout_reads import CheckoutReads
 from nwcore.adapters.cli.verb_shell import build_parser, run_call, write_refusal
 from nwcore.adapters.lane.process_table import read_process_table
 from nwcore.adapters.lane.rebuildable_rules import builtin_rules
@@ -32,6 +33,7 @@ from nwexpress.application import (
 )
 from nwexpress.application.clone_lane import open_lane_feature
 from nwexpress.application.commit_hooks import ensure_hooks
+from nwexpress.application.declared_change_lines import request_lines
 from nwexpress.application.delivery_root import (
     is_prefeature_root,
     require_delivery_root,
@@ -40,8 +42,12 @@ from nwexpress.application.feature_document import document_relative_path
 from nwexpress.application.how_line import HowLine
 from nwexpress.application.reclaim import reclaim_delivery
 from nwexpress.application.stale_folders import list_stale_folders
+from nwexpress.configuration.git_private import PRIVATE_GIT_PATH
 from nwexpress.domain.current_schema import is_unshipped_name, unshipped_name_refusal
 from nwexpress.domain.delivery_root import lane_checkout_refusal
+from nwexpress.domain.kit import KitRecord
+from nwexpress.domain.length_floors import LengthFloors
+from nwexpress.domain.pack_pin import pin_refusal
 from nwexpress.domain.refusal import Refusal
 from nwexpress.domain.refusal_id import RefusalId
 from nwexpress.infrastructure import (
@@ -57,7 +63,15 @@ from nwexpress.infrastructure.current_schema_reader import (
     shipped_current_schema,
 )
 from nwexpress.infrastructure.declared_tiers import size_rules_declared_at
+from nwexpress.infrastructure.kit_store import KitStore
+from nwexpress.infrastructure.pack_store import PackStore
 from nwexpress.infrastructure.package_paths import PackagePaths
+from nwexpress.infrastructure.plugins.load_standing import LoadStanding
+from nwexpress.infrastructure.plugins.plugin_flow_lookup import PluginFlowLookup
+from nwexpress.infrastructure.plugins.plugins_in_effect import (
+    plugin_flow_named,
+    plugin_standing,
+)
 from nwexpress.infrastructure.prose_carry import ProseCarry
 from nwexpress.infrastructure.refusing_parser import RefusingParser
 from nwexpress.infrastructure.review_store import ReviewStore
@@ -81,11 +95,13 @@ if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable, Sequence
 
+    from nwcore.adapters.head_read import HeadRead
     from nwcore.domain.flow.verb_route import Row
     from nwcore.domain.lane.lane_folder_entry import LaneFolderEntry
     from nwcore.domain.lane.process_table_read import ProcessTableRead
     from nwcore.lane.open.hook_report import HookReport
     from nwcore.mode import Mode, Size
+    from nwexpress.application.admission import Admission
     from nwexpress.infrastructure.workspace import Workspace
 
 
@@ -212,6 +228,10 @@ def command_tree(installed: Path, checkout: Path) -> SubcommandGroup:
             ArgumentSpec(
                 ("--mechanical",),
                 help="for a no: whether a mechanical check also saw the defect: seen, not-seen or not-checked. Any other word is named with the other defects of the answer",
+            ),
+            ArgumentSpec(
+                ("--kind",),
+                help="for a no: what the no is about, behaviour, process-with-effect or form-report; a no is refused without one, and another answer does not read it",
             ),
         ),
     )
@@ -358,6 +378,11 @@ def command_tree(installed: Path, checkout: Path) -> SubcommandGroup:
                 metavar="GIB",
                 help="the free space the lane folder volume keeps, in whole GiB; overrides storage.min_free_gib from every configuration tier for this command only",
             ),
+            ArgumentSpec(
+                ("--authorized-by",),
+                metavar="TEXT",
+                help="the human's words that authorize one more lane while lanes.open_limit lanes are already open; blank words are refused",
+            ),
         ),
     )
     lane_reclaim = CommandSpec(
@@ -450,8 +475,16 @@ def command_tree(installed: Path, checkout: Path) -> SubcommandGroup:
             ),
             CommandSpec(
                 name="sentences",
-                help="print the numbered sentences of a request file",
-                arguments=(ArgumentSpec(("--file",), required=True),),
+                help="print the numbered sentences of a request: --request FILE, or --feature and --repo-root for the REQUEST.md of that run",
+                arguments=(
+                    ArgumentSpec(
+                        ("--request", "--file"),
+                        help="the request file to number; --request is the preferred name, as prompt and next use it, and --file is the same option, kept for earlier callers",
+                    ),
+                    *run_flags(
+                        "the repository of the run whose REQUEST.md is numbered when no --request is given (default: cwd)"
+                    ),
+                ),
             ),
             CommandSpec(
                 name="request",
@@ -491,6 +524,10 @@ def command_tree(installed: Path, checkout: Path) -> SubcommandGroup:
                     ArgumentSpec(
                         ("--acceptance",),
                         help="file with the acceptance; - reads it from stdin",
+                    ),
+                    ArgumentSpec(
+                        ("--test-changes",),
+                        help="file with the test changes the work expects, optional, one per line as GLOB | KIND | REASON; - reads it from stdin; a request without it declares none",
                     ),
                     ArgumentSpec(
                         ("--scratch",),
@@ -722,6 +759,11 @@ def command_tree(installed: Path, checkout: Path) -> SubcommandGroup:
                         ("--class-decision",),
                         help=SHARED_FLAGS["class_decision"]["meaning"],
                     ),
+                    ArgumentSpec(
+                        ("--out",),
+                        metavar="FILE",
+                        help="write the packet into FILE, a NEW file inside the run's record folder (the workspace, which git keeps outside the candidate); an existing file is never replaced, and a refusal names a free name; the output is then the path and the candidate the packet froze",
+                    ),
                 ),
             ),
             CommandSpec(
@@ -750,7 +792,12 @@ def command_tree(installed: Path, checkout: Path) -> SubcommandGroup:
     )
 
 
+GUARDED_VERBS = frozenset({"packet", "review", "record", "document"})
+
+
 class Cli:
+    _command_head: HeadRead | None = None
+
     def __init__(self) -> None:
         self._how = HowLine()
         self._review_log = ReviewStore()
@@ -814,6 +861,8 @@ class Cli:
         """The workspace of the run once it is checked as initialized: its workflow and its journal, read here, and the clone
         root that the call's arguments carry from now on. The clone root is resolved before any workspace is read: a run that
         no lane, anchor or integrated feature names is refused first."""
+        if getattr(arguments, "command", None) in GUARDED_VERBS:
+            self._command_head = cast("RunIdentity", identity).pin_guarded()
         _ = identity.root
         workspace = self._initialized(identity)
         rules = size_rules_declared_at(identity.locations)
@@ -859,6 +908,23 @@ class Cli:
                     "init", "--schema", "<schema.toml>", *self._how.run_args()
                 ),
             )
+        state = KitStore(workspace).state()
+        if isinstance(state, KitRecord) and state.plugin is not None:
+            if PackStore.PART not in state.parts:
+                raise Refusal(
+                    refusal_id=RefusalId.CONFIGURATION_MALFORMED,
+                    what=f"the kit record of {workspace.state_directory} names the plugin {state.plugin['name']!r} but holds no pack part",
+                    why="a plugin run prints and runs from its pack copy, and the pack part is the pin of that copy; without it the copy is not pinned",
+                    how=self._how.command(
+                        "init", "--schema", "<schema.toml>", *self._how.run_args()
+                    ),
+                )
+        if isinstance(state, KitRecord) and PackStore.PART in state.parts:
+            refusal = pin_refusal(
+                state.parts[PackStore.PART], PackStore(workspace).digest()
+            )
+            if refusal is not None:
+                raise refusal
         return workspace
 
     @staticmethod
@@ -869,6 +935,47 @@ class Cli:
             return None
         return unshipped_name_refusal(
             value, shipped, shipped_current_schema().name, init_how
+        )
+
+    def _plugin_flow(self, value: str | None) -> PluginFlowLookup:
+        """The locked plugin's flow that a --schema name starts (flow None: a path or a base schema name never belongs to a plugin),
+        with the plugin names the lookup loaded, or None when it read no lock."""
+        if value is None or "/" in value or "\\" in value:
+            return PluginFlowLookup(flow=None, loaded=None)
+        return plugin_flow_named(Path.cwd(), value.removesuffix(".toml"), self._home)
+
+    def _pack_catalogue(self, workspace):
+        """The question catalogue of the run's pack copy, or None for a base run: a plugin run prints the rows of its own copy."""
+        return review_questions.copy_catalogue(PackStore(workspace).files())
+
+    def _refactor_copy_refusal(
+        self, schema: Path, loaded: tuple[str, ...] | None
+    ) -> None:
+        """An old refactoring copy (first line refactor-v1) runs under the refactoring plugin's rules: refused while that plugin
+        is out of effect. The rule reads the first line only: the schema bytes of the old copy and of the plugin flow hold the same
+        keys, so no byte-level pack key exists to test here (the pack part and plugin field of the kit record exist only after
+        init). A path that is not a readable file is left to the schema reader, which refuses it with what, why and how."""
+        try:
+            content = schema.read_bytes()
+        except OSError:
+            return
+        if LengthFloors.declared_version(content) != "refactor-v1":
+            return
+        standing = plugin_standing(Path.cwd(), "refactor-flow", self._home, loaded)
+        if standing is LoadStanding.IN_EFFECT:
+            return
+        if standing is LoadStanding.NOT_LOADED:
+            raise Refusal(
+                refusal_id=RefusalId.MISSING_FACT,
+                what=f"the schema {schema} is the refactoring copy refactor-v1, which belongs to the plugin refactor-flow, and this project's lock does not name that plugin",
+                why="an old refactoring copy has its review rows and floors from the plugin; with no plugin in the lock the copy has no rules to run under",
+                how="nwave-ai plugin add nWave-ai/nwave-refactor-flow COMMIT, with the full 40-character commit you reviewed",
+            )
+        raise Refusal(
+            refusal_id=RefusalId.MISSING_FACT,
+            what=f"the schema {schema} is the refactoring copy refactor-v1, which belongs to the plugin refactor-flow, and that plugin is out of effect in this project",
+            why="an old refactoring copy has its review rows and floors from the plugin; with the plugin out of effect the copy has no rules to run under",
+            how="nwave-ai plugin enable refactor-flow",
         )
 
     @staticmethod
@@ -889,6 +996,7 @@ class Cli:
                 arguments.feature,
                 arguments.base,
                 arguments.min_free_gib,
+                arguments.authorized_by,
             )
         if arguments.lane_command == "folders":
             return self._lane_folders(arguments.repo_root)
@@ -923,13 +1031,16 @@ class Cli:
         feature: str,
         base: str,
         min_free_gib: int | None,
+        authorized_by: str | None,
     ) -> int:
-        made = open_lane_feature(repo_root, feature, base, min_free_gib)
+        made = open_lane_feature(repo_root, feature, base, min_free_gib, authorized_by)
         for warning in made.warnings:
             print(warning, file=sys.stderr)
         print(
             f"created delivery worktree {made.dest} on branch {made.branch} at {made.commit}"
         )
+        if made.authorized_by is not None:
+            print("authorized by the human's words: " + made.authorized_by)
         print(
             f"lane temporary folder {made.folder} is the TMPDIR of this lane's test runs"
         )
@@ -955,14 +1066,41 @@ class Cli:
             print(f"removed {removed}")
         return 0
 
+    def _reads(self) -> CheckoutReads:
+        """The fact reads of the command: the run's own once a run is bound, else a new set (t-1142, round 5)."""
+        return (
+            CheckoutReads(PRIVATE_GIT_PATH)
+            if self._identity is None
+            else self._identity.reads
+        )
+
+    def _head(self, root: Path) -> HeadRead | None:
+        """The HEAD answers of the named checkout, handed on as a value when root is that checkout; None otherwise, so the
+        reader reads root itself. A guarded verb takes the value read at the start of its dispatch; any other verb takes the
+        base's own answer through the identity (t-1158)."""
+        identity = self._identity
+        if identity is None or root.resolve() != identity.repo:
+            return None
+        if identity.guarded:
+            return self._command_head
+        return identity.repo_head
+
     def _admit_root(
         self, root: Path, command: str, workspace: Workspace | None = None
-    ) -> None:
-        """Refuses a root the delivery may not write in, before any write, hook installation or record."""
+    ) -> Admission:
+        """Refuses a root the delivery may not write in, before any write, hook installation or record; returns the top level
+        it read and the HEAD answers of that top, which the command's later readers take as a value (t-1142, t-1158)."""
         baseline = None if workspace is None else BaselineStore(workspace).read()
         anchor = None if baseline is None else baseline.top
         base = None if baseline is None else baseline.sha
-        require_delivery_root(root, anchor=anchor, command=command, base=base)
+        return require_delivery_root(
+            root,
+            anchor=anchor,
+            command=command,
+            base=base,
+            reads=self._reads(),
+            head=self._head(root),
+        )
 
     def admit_lane(self, identity: RunIdentity, command: str) -> None:
         """A guarded verb writes the run record in its lane's private folder: from any checkout other than the lane it
@@ -1025,9 +1163,17 @@ class Cli:
             if arguments.command == "review"
             else arguments.command
         )
-        self._admit_root(root, verb, workspace)
+        admitted = self._admit_root(root, verb, workspace)
         desk = rework.Desk(
-            workspace, root, self._how, workflow, self._home, self._review_log
+            workspace,
+            root,
+            self._how,
+            workflow,
+            self._home,
+            self._review_log,
+            toplevel=admitted.toplevel,
+            reads=self._reads(),
+            head=admitted.head,
         )
         size = self._declared_size(workflow, workspace)
         if arguments.command == "packet":
@@ -1095,6 +1241,7 @@ class Cli:
             remediation=arguments.remediation or "",
             stage=arguments.stage or "",
             mechanical=arguments.mechanical or "",
+            kind=arguments.kind or "",
             size=None if size is None else str(size),
         )
         print(f"recorded answer {event.answer} to {event.question} for {event.subject}")
@@ -1114,6 +1261,7 @@ class Cli:
     @staticmethod
     def _packet(desk: rework.Desk, arguments, size) -> int:
         rework.require_review_kind(desk, arguments.kind)
+        target = Cli._packet_target(desk, arguments.out)
         per_slice = desk.workflow.size_rules.reviewed_per_slice(size)
         try:
             report = rework.freeze_candidate(
@@ -1128,15 +1276,19 @@ class Cli:
             raise
         Cli._print_notes(report.notes)
         if report.rule is not None:
-            print(report.rule)
+            print(report.rule, file=sys.stderr if arguments.out is not None else None)
         baseline = BaselineStore(desk.workspace).read()
         base = (
             f"{baseline.sha} (the pre-feature commit recorded at init)"
             if baseline.is_available
             else f"none recorded ({baseline.reason})"
         )
-        production = review_questions.production_of(desk.workspace)
-        for line in review_lines.packet_lines(
+        names = review_questions.names_of(desk.workspace)
+        production = review_questions.production_from(names)
+        declared = request_lines(
+            desk.request_text(), review_questions.changed_from(names)
+        )
+        lines = review_lines.packet_lines(
             report.packet,
             report.log,
             root=str(desk.root),
@@ -1174,7 +1326,121 @@ class Cli:
                 ),
                 report.packet.candidate,
             ),
-        ):
+            declared=declared,
+        )
+        if target is None:
+            for line in lines:
+                print(line)
+            return 0
+        return Cli._write_packet(desk, target, arguments.out, lines)
+
+    @staticmethod
+    def _packet_target(desk: rework.Desk, out: str | None) -> Path | None:
+        """The new file --out names, decided before anything is frozen. The parent is resolved for containment; the final name is
+        judged as the entry it is, so a symbolic link there is refused rather than followed."""
+        if out is None:
+            return None
+        from nwexpress.application.packet_file import (
+            packet_file_refusal,
+            unresolvable_refusal,
+        )
+
+        record = desk.workspace.directory.resolve()
+        typed = Path(out)
+        try:
+            parent = typed.parent.resolve()
+        except (RuntimeError, OSError) as error:
+            raise unresolvable_refusal(
+                out,
+                error,
+                free_how=Cli._free_how(desk),
+                print_how=Cli._print_how(desk),
+            ) from None
+        target = parent / typed.name
+        refusal = packet_file_refusal(
+            out,
+            target,
+            record,
+            parent_is_folder=target.parent.is_dir(),
+            target_is_folder=target.is_dir() and not target.is_symlink(),
+            exists=target.is_symlink() or target.exists(),
+            reserved=frozenset(
+                path.resolve()
+                for path in (desk.workspace.review_path, desk.workspace.journal_path)
+            ),
+            writable=lambda: Cli._writable(target.parent),
+            free_how=Cli._free_how(desk),
+        )
+        if refusal is not None:
+            raise refusal
+        return target
+
+    @staticmethod
+    def _free_how(desk: rework.Desk) -> str:
+        """The packet command with the first packet-N.txt that is free in the record folder, or words when none of the first
+        999 is free. Only the record folder is read."""
+        record = desk.workspace.directory.resolve()
+        for number in range(1, 1000):
+            candidate = record / f"packet-{number}.txt"
+            if not (candidate.is_symlink() or candidate.exists()):
+                return Cli._packet_how(desk, str(candidate))
+        return (
+            f"choose a file name that does not exist in {record}, then run the packet command with --out set to that name "
+            f"and the same --feature and --repo-root"
+        )
+
+    @staticmethod
+    def _packet_how(desk: rework.Desk, out: str) -> str:
+        return desk.how.command(
+            "packet", "--kind", "review", "--out", out, *desk.how.run_args()
+        )
+
+    @staticmethod
+    def _print_how(desk: rework.Desk) -> str:
+        """The packet command that prints the packet and writes no file: the repair when the file system refuses a hard link."""
+        return desk.how.command("packet", "--kind", "review", *desk.how.run_args())
+
+    @staticmethod
+    def _writable(folder: Path) -> OSError | None:
+        """None when a file can be created in the folder: a probe file is made and removed at once. Otherwise the OSError the
+        probe raised, so its errno can choose the repair. Called only for a folder inside the record folder."""
+        import tempfile
+
+        try:
+            with tempfile.NamedTemporaryFile(dir=folder):
+                return None
+        except OSError as error:
+            return error
+
+    @staticmethod
+    def _write_packet(
+        desk: rework.Desk, target: Path, out: str, lines: tuple[str, ...]
+    ) -> int:
+        """Writes the packet to the new file, then prints where it went and the candidate it froze. The candidate is frozen before
+        the file is written, so a failed write is refused with what remains and the repair for its cause."""
+        from nwexpress.application.packet_file import (
+            link_unsupported_refusal,
+            write_failure_refusal,
+            written_report,
+        )
+        from nwexpress.infrastructure.new_file import LinkUnsupported, write_new_file
+
+        try:
+            write_new_file(target, ("\n".join(lines) + "\n").encode("utf-8"))
+        except LinkUnsupported as error:
+            raise link_unsupported_refusal(
+                error, out, print_how=Cli._print_how(desk)
+            ) from None
+        except OSError as error:
+            raise write_failure_refusal(
+                error,
+                out,
+                target_exists=target.is_symlink() or target.exists(),
+                folder=target.parent,
+                free_how=Cli._free_how(desk),
+                retry_how=Cli._packet_how(desk, out),
+            ) from None
+        for line in written_report(out, lines):
             print(line)
         return 0
 
@@ -1216,6 +1482,14 @@ class Cli:
                 print(
                     f"unverified: {question} (answered not-judged with its reason; it blocks nothing and is not a yes)"
                 )
+            for fix in report.derived.form_fixes:
+                print(
+                    f"form fix: {fix.question} at {fix.locator}: fix it in this lane (a change within 5 lines of the cited line); it blocks nothing and counts no round, and the step records once the fix is committed"
+                )
+        for line in review_lines.no_kind_lines(
+            log.answers_for(report.verdict.candidate)
+        ):
+            print(line)
         for note in log.notes_for(report.verdict.candidate):
             print(f"note: {note.locator}: {note.what}")
         if report.repeated:

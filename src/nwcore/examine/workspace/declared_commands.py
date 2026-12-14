@@ -1,8 +1,10 @@
-"""The declared-command document a candidate commits: its public commands and the executables they run."""
+"""The declared-command document a candidate commits: its public commands and the executables they run, and its suites."""
 
 import json
-import re
 
+from nwcore.examine.declared_name import DECLARED_NAME
+from nwcore.examine.suites.suite_entries import declared_suites, first_problem
+from nwcore.examine.suites.timeout import Timeout
 from nwcore.examine.workspace.declaration import Declaration
 from nwcore.examine.workspace.declared_command import DeclaredCommand
 from nwcore.examine.workspace.examine_wording import ExamineWording
@@ -13,9 +15,9 @@ from nwcore.result.outcome import Built
 from nwcore.strict_json.strict_object import strict_object
 
 
-_COMMAND_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
-_DECLARATION_KEYS = frozenset({"commands", "build"})
-_COMMAND_KEYS = frozenset({"name", "path"})
+_DECLARATION_KEYS = frozenset({"commands", "build", "suites"})
+_COMMAND_KEYS = frozenset({"name", "path", "timeout"})
+_COMMAND_REQUIRED = frozenset({"name", "path"})
 
 
 def _declaration_defect(why, wording: ExamineWording):
@@ -23,8 +25,11 @@ def _declaration_defect(why, wording: ExamineWording):
         f"InputUnreadable: {wording.declaration_file} at HEAD",
         why,
         f"Commit {wording.declaration_file} as a JSON object: a commands list of objects, each with the name "
-        "of a public command and the relative path of its built executable, and optionally build with "
-        f"the text that builds them; then rebuild {wording.prompt}.",
+        "of a public command and the relative path of its built executable (and optionally a timeout in "
+        "seconds); and optionally a suites list of objects, each with the name and the argv of one of the "
+        "project's own commands (and optionally forward, approval and timeout); and optionally build with "
+        f"the text that builds them; then rebuild {wording.prompt}. An empty commands list says that the "
+        "project has nothing runnable.",
     )
 
 
@@ -39,10 +44,14 @@ def declaration_unreadable(wording: ExamineWording):
 
 def _command_problem(entry, earlier, path_problem):
     """Why one command entry is not admitted, or None when its name and path are plain."""
-    if not isinstance(entry, dict) or set(entry) != _COMMAND_KEYS:
-        return "each command is an object with exactly the keys name and path"
+    if (
+        not isinstance(entry, dict)
+        or not set(entry) >= _COMMAND_REQUIRED
+        or not set(entry) <= _COMMAND_KEYS
+    ):
+        return "each command is an object with the keys name and path, and optionally timeout"
     name, path = entry["name"], entry["path"]
-    if not isinstance(name, str) or not _COMMAND_NAME.fullmatch(name):
+    if not isinstance(name, str) or not DECLARED_NAME.fullmatch(name):
         return (
             f"command name {name!r} is not a plain word: it starts with a letter or digit, "
             "then holds letters, digits, '-' or '_'"
@@ -54,6 +63,10 @@ def _command_problem(entry, earlier, path_problem):
     problem = path_problem(path)
     if problem is not None:
         return f"the path {path!r} of command {name} {problem}"
+    if "timeout" in entry:
+        problem = Timeout.problem(entry["timeout"])
+        if problem is not None:
+            return f"command {name}: {problem}"
     return None
 
 
@@ -67,57 +80,72 @@ def _first_problem(entries, path_problem):
     return None
 
 
+def _refused(why, wording: ExamineWording):
+    return checked(None, (_declaration_defect(why, wording),))
+
+
+def _commands_problem(raw, path_problem):
+    """The first problem of the commands of a declaration, or None when it declares none or only plain ones."""
+    entries = raw.get("commands", [])
+    if not isinstance(entries, list):
+        return "commands must be a list of command objects"
+    return _first_problem(entries, path_problem)
+
+
+def _suites_problem(raw, path_problem):
+    """The first problem of the suites of a declaration, or None when it declares none or only plain ones."""
+    if "suites" not in raw:
+        return None
+    names = tuple(
+        entry["name"]
+        for entry in raw.get("commands", [])
+        if isinstance(entry, dict) and isinstance(entry.get("name"), str)
+    )
+    return first_problem(raw["suites"], names, path_problem)
+
+
+def _declared_command(entry):
+    return DeclaredCommand(
+        entry["name"],
+        entry["path"],
+        Timeout.declared(entry.get("timeout"), Timeout.COMMAND_DEFAULT),
+    )
+
+
 def neutral_declaration(text, wording: ExamineWording, path_problem):
     """The declaration HEAD commits in the declaration file, or its first defect."""
     try:
         raw = json.loads(text.decode("utf-8"), object_pairs_hook=strict_object)
     except (ValueError, UnicodeError) as error:
-        return checked(
-            None, (_declaration_defect(f"it is not valid JSON ({error})", wording),)
-        )
+        return _refused(f"it is not valid JSON ({error})", wording)
     if not isinstance(raw, dict):
-        return checked(None, (_declaration_defect("it is not a JSON object", wording),))
+        return _refused("it is not a JSON object", wording)
     unknown = sorted(set(raw) - _DECLARATION_KEYS)
     if unknown:
-        return checked(
-            None,
-            (
-                _declaration_defect(
-                    f"it holds keys {wording.actor} does not read: "
-                    + ", ".join(unknown),
-                    wording,
-                ),
-            ),
+        return _refused(
+            f"it holds keys {wording.actor} does not read: " + ", ".join(unknown),
+            wording,
         )
-    entries = raw.get("commands")
-    if not isinstance(entries, list) or not entries:
-        return checked(
-            None,
-            (
-                _declaration_defect(
-                    "commands must be a non-empty list of command objects", wording
-                ),
-            ),
+    if "commands" not in raw and "suites" not in raw:
+        return _refused(
+            "it declares neither commands nor suites: name the public commands, the suites, or an empty "
+            "commands list when the project has nothing runnable",
+            wording,
         )
     build = raw.get("build", "")
     if not isinstance(build, str):
-        return checked(
-            None,
-            (
-                _declaration_defect(
-                    "build must be the text that builds the executables", wording
-                ),
-            ),
-        )
-    problem = _first_problem(entries, path_problem)
+        return _refused("build must be the text that builds the executables", wording)
+    problem = _commands_problem(raw, path_problem) or _suites_problem(raw, path_problem)
     if problem is not None:
-        return checked(None, (_declaration_defect(problem, wording),))
+        return _refused(problem, wording)
+    entries = raw.get("commands", [])
     return Built(
         Declaration(
             Launch.DECLARED_EXECUTABLE,
-            tuple(DeclaredCommand(entry["name"], entry["path"]) for entry in entries),
+            tuple(_declared_command(entry) for entry in entries),
             None,
             tuple(entry["path"] for entry in entries),
             build,
+            declared_suites(raw.get("suites", [])),
         )
     )

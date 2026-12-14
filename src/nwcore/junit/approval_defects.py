@@ -299,3 +299,21 @@ def mutant_not_applied(slice_id, mutant, count):
         + slice_id
         + " and commit.",
     )
+
+
+def oracle_unverified(commands, slice_id):
+    """The line a close or a packet prints for a slice whose oracle has no review record: nothing compared the oracle
+    with an approved copy, so an edit to it would go unseen. A third state, neither a pass nor a refusal."""
+    return (
+        "COULD NOT VERIFY: oracle unchanged for slice "
+        + slice_id
+        + ": no oracle review record exists. WHY: the oracle and supports of "
+        + slice_id
+        + " were never compared with an approved copy, so an edit to them would go unseen. HOW: record the oracle review of "
+        + slice_id
+        + " with "
+        + commands.observe
+        + " "
+        + slice_id
+        + "."
+    )

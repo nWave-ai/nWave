@@ -74,7 +74,7 @@ evidence; measure distribution/transitions, counterexamples and replay instead.
 
 Humans accumulate test debt (single-property-asserts, missed-universe-keys, post-state-only). Machines applying the paradigm **from day zero** (Stage 0) do NOT accumulate debt by construction. Therefore: **AI-written code under paradigm enforcement has lower debt-rate than human-written code**, given equivalent specification quality.
 
-This is why paradigm-as-default for NEW unit tests (the mandate above) matters more than migration: migrations are one-time cleanup; the long-term value is **never accumulating debt to migrate**.
+This is why paradigm-as-default for NEW tests (the mandate above) matters more than migration: migrations are one-time cleanup; the long-term value is **never accumulating debt to migrate**.
 
 **The paradigm is the environment modification that lets machines build software with lower debt over time** (Ale 2026-05-05).
 
