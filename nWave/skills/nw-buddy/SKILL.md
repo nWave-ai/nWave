@@ -9,7 +9,10 @@ argument-hint: '[question]'
 
 Load only the matching narrow knowledge skill:
 
-- `nw-buddy-command-catalog` for command choice;
+- `nw-buddy-command-catalog` for command choice: it is an agent-only skill, so the
+  Skill tool refuses to load it; read its `nw-buddy-command-catalog/SKILL.md` in the
+  same skills folder as this skill instead (for Claude Code,
+  `~/.claude/skills/nw-buddy-command-catalog/SKILL.md`);
 - `nw-rigor` for review rounds, examine level, models, documents, hosts and explicit Codex or Claude model configuration;
 - `nw-auto` for delivery authority, LLM-owned S/M/L assessment, wave choice and interaction level;
 - `nw-swarm` for running several lanes in parallel with one lane orchestrator each;
