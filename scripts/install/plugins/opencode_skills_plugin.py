@@ -15,6 +15,7 @@ so uninstall() can remove only nWave skills without touching user-created ones.
 import json
 import re
 import shutil
+import tempfile
 from collections import Counter
 from pathlib import Path
 from typing import NamedTuple
@@ -29,6 +30,7 @@ from scripts.install.plugins.opencode_common import (
     remove_manifest_owned_assets,
 )
 from scripts.shared.agent_catalog import load_public_agents
+from scripts.shared.express_command_skill import express_skill_entry
 from scripts.shared.platform_contracts import OPENCODE_SKILL_FORBIDDEN_FIELDS
 from scripts.shared.skill_distribution import (
     SKILL_COPY_IGNORED,
@@ -226,7 +228,7 @@ class _PlannedSkill(NamedTuple):
 
 
 def _plan_skill_targets(
-    context: InstallContext, skills_source: Path
+    context: InstallContext, skills_source: Path, express_staging: Path
 ) -> tuple[list[_PlannedSkill], list[str]]:
     """Return the public skills to install with their target names, and the skipped.
 
@@ -235,6 +237,7 @@ def _plan_skill_targets(
     Args:
         context: InstallContext with project_root and dev_mode
         skills_source: Directory holding the nw-* skill folders
+        express_staging: Directory the nw-express skill is rendered into (purged first)
 
     Returns:
         Tuple of (planned skills, skipped descriptions for invalid names)
@@ -262,6 +265,11 @@ def _plan_skill_targets(
     entries = filter_public_skills(
         entries, public_agents, ownership_map, command_skills
     )
+    # nw-express is a command skill rendered from nWave/tasks/nw/express.md,
+    # not a folder of the skills source; every other host adds it the same way.
+    express_entry = express_skill_entry(context.project_root / "nWave", express_staging)
+    if express_entry is not None:
+        entries.append(express_entry)
     duplicate_names = _detect_duplicate_names(entries)
 
     planned: list[_PlannedSkill] = []
@@ -325,6 +333,9 @@ class OpenCodeSkillsPlugin(InstallationPlugin):
         Returns:
             PluginResult indicating success or failure
         """
+        # The nw-express command skill is rendered from its one source into a
+        # temporary directory that the finally removes even when the install fails.
+        express_staging = Path(tempfile.mkdtemp(prefix="nwave-dynamic-skill-"))
         try:
             context.logger.info("  \U0001f4e6 Installing OpenCode skills...")
 
@@ -338,6 +349,14 @@ class OpenCodeSkillsPlugin(InstallationPlugin):
                     plugin_name=self.name,
                     message="No skills to install (source directory not found)",
                 )
+
+            # Plan every target and render nw-express BEFORE anything is
+            # removed: a command file that cannot be rendered then refuses the
+            # install and leaves the previous one intact. The other skills are
+            # copied after the removal, as before.
+            planned, skipped = _plan_skill_targets(
+                context, skills_source, express_staging
+            )
 
             target_dir = _opencode_skills_dir()
             target_dir.mkdir(parents=True, exist_ok=True)
@@ -357,8 +376,6 @@ class OpenCodeSkillsPlugin(InstallationPlugin):
                     f"  \U0001f5d1\ufe0f Removed {len(stale)} previously installed "
                     "OpenCode skill(s) before rewrite"
                 )
-
-            planned, skipped = _plan_skill_targets(context, skills_source)
 
             installed_names = []
             installed_files = []
@@ -430,6 +447,8 @@ class OpenCodeSkillsPlugin(InstallationPlugin):
                 message=f"OpenCode skills installation failed: {e!s}",
                 errors=[str(e)],
             )
+        finally:
+            shutil.rmtree(express_staging, ignore_errors=True)
 
     def uninstall(self, context: InstallContext) -> PluginResult:
         """Uninstall only nWave-installed OpenCode skills using manifest.

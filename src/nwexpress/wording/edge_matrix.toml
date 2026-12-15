@@ -1,0 +1,9 @@
+# The refusals of the edge matrix: every interface crossed with every category (nwexpress domain/edge_matrix.py).
+# The generator writes src/nwexpress/configuration/wording_edge_matrix.py from this file; edit this file, then run
+# `python -m nwexpress.infrastructure.generate_wording` and commit both.
+
+[refusal]
+no_id = "interface '{subject}' has no id; write it as 'I1: description'"
+malformed = "matrix item '{item}' is not valid: {detail}"
+unknown_pair = "matrix item '{item}' names '{identifier}', which is no interface and category pair"
+missing_pairs = "matrix lacks interface.category pair(s) {missing}: every interface needs every category"

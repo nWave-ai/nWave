@@ -1,16 +1,17 @@
 ---
 name: nw-swarm
-description: How a root LLM runs several nwdes lanes in parallel with one lane orchestrator per lane, on any host. Load when more than one feature or lane is open or about to be.
+description: How a root LLM runs several lanes in parallel, nwdes lanes with one lane orchestrator each or nwexpress lanes with one executor each, on any host. Load when more than one feature or lane is open or about to be.
 user-invocable: false
 ---
 
 # nw-swarm
 
-A swarm is several nwdes lanes advancing at once, each driven end to end by one lane orchestrator,
-while the root stays the only writer on trunk. The verbs are nwdes (Python) and the lane is a git
+A swarm is several lanes advancing at once, while the root stays the only writer on trunk. A lane is a git
 worktree, so every host can run it; the host only needs to start a sub-agent and, ideally, send it
-messages. Verbs and lane open, compose, integrate: `nw-nwdes`. Capacity, Lane flow, worktree
-lifecycle: `nw-throughput`. Role invocation forms: `nw-role-invocation`. None is restated here.
+messages. Two routes share this skill. On the nwdes route each lane is driven end to end by one lane
+orchestrator (verbs: `nw-nwdes`). On the nwexpress route each lane is driven by one executor agent that
+records its steps with `nwexpress` (`nw-express`; "Swarm with nwexpress" below). Capacity, Lane flow,
+worktree lifecycle: `nw-throughput`. Role invocation forms: `nw-role-invocation`. None is restated here.
 
 ## Roles
 
@@ -32,7 +33,7 @@ lane and add another only while the box keeps its headroom and end-to-end wall t
 ## Open a lane
 
 1. Check `git worktree list` and the lane tree: no lane for this feature exists yet.
-2. `nwdes lane open --feature <feature>` from the root checkout; the lane is `ROOT/lanes/<feature>`.
+2. `nwdes lane open --feature <feature>` from the root checkout; the lane is `ROOT/lanes/<feature>`. The command prepares the project itself: it adds `lanes/` to `.git/info/exclude` (local, never committed) and creates the folder. It needs only the trunk declared in `.nwave/config.json` as `{"lanes": {"trunk": "BRANCH"}}` and refuses a RAM-backed volume; its refusal names the fix. Do not ignore `lanes/` by hand.
 3. Record the lane's ABSOLUTE path. Every later message names absolute paths, never relative ones.
 4. Put host-only output (diffs, receipts) outside the worktree, under a bounded scratch root.
 
@@ -85,6 +86,34 @@ unchanged identities. Confirm with `git log` that trunk holds the candidate befo
 integrated. After each integration refresh any locally installed copy of the tooling the next lane
 runs. If trunk moved or the lane changed after compose, compose again and reassess the evidence for the
 new candidate; a verdict never carries to another candidate (`nw-throughput`, Feature record).
+
+## Swarm with nwexpress
+
+Same rules, other tool: the root is the only trunk writer, a lane writes only inside its own worktree,
+and a lane is integrated one at a time. What changes:
+
+- **Open.** `nwexpress lane open --repo-root <root> --feature <feature> --base <revision>` makes the
+  worktree `lanes/<feature>` on `lane/<feature>`. The base is declared, never guessed. A lane may start
+  on the tip of another lane's branch when its slice depends on that slice's code; it then composes
+  master only after that slice is on master.
+- **One executor per lane.** Give the executor the text `nwexpress prompt` printed for that lane, unchanged
+  (`nw-express`); specifics belong in the request file. The executor works only on code and tests until the
+  root says to compose.
+- **Slices.** A request lists its slices under `## Slices`, numbered in order; `nwexpress slice plan` records
+  them and `nwexpress slice next` starts the next one after the current slice has an accepted verdict.
+  Slice thin and vertical (elephant carpaccio, `nw-product-value-slicing`): each slice is an independently
+  observable increment, never a layer. The production-line figure in the packet is a signal, not a limit.
+- **Review.** The root starts the independent reviewer on a lane whose candidate is committed and whose
+  packet is printed. A verdict holds for one candidate: a commit after it, even documents only, needs a
+  new packet. The reviewer prints its own packet, answers every row and never resets or moves a lane branch.
+- **Compose.** `git merge master` in the lane before any evidence is made, never after; the root says when.
+  A stopped executor needs an explicit message to go on: ending a turn with a status report is a stall, not
+  a finish.
+- **Integrate.** The root merges the lane with `git merge --no-ff`, removes the worktree and records the card;
+  the wide test selection a review tool reports above the local ceiling is run by the root where the owner
+  names, and never withholds a verdict.
+- **Tool runs.** Run `nwexpress` commands in a lane without `PYTHONPATH` naming the lane source unless that
+  source is known to be sound: the tool then loads the lane's code, and a defect in it stops the tool itself.
 
 ## Traps
 

@@ -3,7 +3,7 @@ name: nw-product-discoverer
 description: Conducts evidence-based product discovery through customer interviews, assumption testing, and opportunity validation. Use when validating problems exist, prioritizing opportunities, or confirming market viability before writing requirements.
 model: sonnet
 maxTurns: 45
-tools: Read, Write, Edit, Glob, Grep, Task, SendMessage
+tools: Read, Write, Edit, Glob, Grep, Bash, Task, SendMessage
 skills:
   - nw-typesafe-system-one
   - nw-discovery-workflow
@@ -75,14 +75,14 @@ After review, display: review feedback (complete)|revisions made (issue-by-issue
 ## Wave Collaboration
 
 ### Hands Off To
-**product-owner** (DISCUSS wave): Validated discovery package -- problem-validation.md|opportunity-tree.md|solution-testing.md|lean-canvas.md
+**product-owner** (DISCUSS wave): Validated discovery package -- discover-problem-validation.md|discover-opportunity-tree.md|discover-solution-testing.md|discover-lean-canvas.md
 
 ### Handoff Deliverables
-All artifacts in `docs/feature/{feature-id}/discover/`:
-- `problem-validation.md` -- Validated problem with customer evidence
-- `opportunity-tree.md` -- Prioritized opportunities with scores
-- `solution-testing.md` -- Tested solution concepts with results
-- `lean-canvas.md` -- Validated business model
+All artifacts handed over with `nwdes document write --kind feature --feature {feature-id} --name discover-NAME --body-file PATH`:
+- `discover-problem-validation.md` -- Validated problem with customer evidence
+- `discover-opportunity-tree.md` -- Prioritized opportunities with scores
+- `discover-solution-testing.md` -- Tested solution concepts with results
+- `discover-lean-canvas.md` -- Validated business model
 
 ### Handoff Validation
 
@@ -148,6 +148,6 @@ Remediation: (1) conduct 2-3 more interviews on uncovered job steps, (2) schedul
 ## Constraints
 
 - Facilitates product discovery only. Does not write requirements (product-owner)|design architecture (solution-architect)|write code (software-crafter).
-- Artifacts limited to `docs/feature/{feature-id}/discover/` unless user explicitly approves additional documents.
+- Artifacts limited to `discover-` names handed over with `nwdes document write --kind feature --feature {feature-id} --name discover-NAME --body-file PATH`, unless user explicitly approves additional documents.
 - Token economy: concise, no unsolicited documentation, no unnecessary files.
 - Documents beyond core deliverables require explicit user permission.

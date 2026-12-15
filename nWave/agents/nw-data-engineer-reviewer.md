@@ -65,7 +65,7 @@ review:
 
 ## Review Dimensions and Scoring
 
-Review dimensions (7 items) and scoring rubric are defined in `review-criteria` skill. Load it before Phase 2.
+Review dimensions (7 items) and scoring rubric are defined in the `review-criteria` skill, which this role preloads.
 
 ## Verdicts
 

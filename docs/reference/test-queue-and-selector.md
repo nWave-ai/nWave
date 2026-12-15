@@ -19,7 +19,7 @@ nwave-ai tests select --use NAME [options] [PATH ...]
 | Option | Verb | Meaning |
 |---|---|---|
 | `--root DIR` | both | the project tree; default: the current directory |
-| `--declaration FILE` | both | read the declaration from `FILE` instead of the `tests` block of `.nwave/config.json` |
+| `--declaration FILE` | both | read the declaration from `FILE` instead of the repository's tracked `.nwave/tests-declaration.json` and the `tests` block of `.nwave/config.json` |
 | `--class NAME` | run | the class of the run; default: the declared command's class, else the last declared class |
 | `--timeout SECONDS` | run | stop the command after this long; default: the declared command's limit, else none |
 | `--receipt FILE` | run | also write the receipt to `FILE` |
@@ -166,7 +166,8 @@ test resolves outside the tree:
 Prints the selected test files, sorted, one per line. The list is a function of the
 changed paths, the declaration and the tree: the same change gives the same list, in
 any order of the paths and with any repetition. `--add` joins tests to the list;
-nothing removes one.
+nothing removes one. Each folder named by `selection.always` adds every test under it to
+every selection, whatever the change; a folder that holds no test refuses the selection.
 
 Rules, per changed path; a path may match several, and their union decides it:
 
@@ -192,6 +193,12 @@ Standard error carries what the list alone does not say:
 - `OVER LOCAL CEILING: ...` when the list is longer than `local_ceiling`: the list
   is complete and is meant for the place that runs the wide groups, not for the
   machine.
+- `RUN: <python> -m nwave_ai.testrun run [--root DIR] [--declaration FILE] NAME TEST ...`
+  names the command that runs exactly the listed tests, `NAME` being `selection.command`.
+  `<python>` is the interpreter that computed the selection, so the line reads the same
+  tree whatever launcher is installed. The root and the declaration are repeated when
+  they were given. A project that declares no `selection.command` gets no such line: its
+  standard error is unchanged.
 
 `--json` prints `outcome` (`selected` or `indeterminate`), `use`, `depth`, `tests`,
 `reached` (what the decided paths reach, with the added tests), `added`,
@@ -245,10 +252,13 @@ the test sources, and any other file widens loudly.
 
 ## The declaration
 
-The `tests` block of `.nwave/config.json`: the project's file, else the global one
-(the project block replaces the global block whole). `--declaration FILE` reads a
-file whose root object is that block. Every key is optional; an unknown key is a
-defect, and all defects are reported together.
+The declaration is read from the first of these that exists: the file named by
+`--declaration FILE`; the repository's tracked `.nwave/tests-declaration.json`, whose root
+object is the block below without the `tests` key; the `tests` block of the project's
+`.nwave/config.json`, else of the global one (the project block replaces the global block
+whole). The tracked file is the one declaration of a repository: a configuration block
+does not override it. Every key is optional; an unknown key is a defect, and all defects
+are reported together.
 
 ```json
 {
@@ -303,11 +313,21 @@ defect, and all defects are reported together.
 | `selection.assets` | none | path prefix to the test directories that assert on it |
 | `selection.no_tests` | none | path prefixes from which no test derives |
 | `selection.widest` | none | directories of the widest group, the fallback when indeterminate |
+| `selection.always` | none | folders whose tests every selection includes; a folder that holds no test refuses the selection |
+| `selection.command` | none | the name of a command in `commands` that runs a selection; printed as the `RUN:` line |
 | `selection.local_ceiling` | none | list length above which the list is flagged as not for this machine |
 | `selection.ignore` | none | directory names not read; hidden directories are never read |
+| `temporary.placement` | `"ram"` | where the run's temporary folder goes: `"ram"` puts it on the RAM mount, `"disk"` keeps it on disk and prints no RAM notice |
+| `temporary.ram_folder` | `"/dev/shm"` | the RAM-backed folder the run's temporary folder is made in; absent or not a RAM mount, the run falls back to disk and prints one `WARNING` line naming the folder |
+| `temporary.min_free_mib` | `2048` | the floor, in mebibytes, for a RAM placement: the free space this user's quota leaves on the RAM mount (judged first, since the quota caps what the user may hold there), the memory the machine has available, and the free space of the RAM mount must each meet it; below it the run falls back to disk and the warning shows the number and the quota when the quota is the limit. While a RAM run goes, a quota that falls below the floor prints one `WARNING` line during the run, naming the `Disk quota exceeded` failures it can cause and this key; the run continues to its end |
+| `temporary.max_ram_mib` | `1024` | the cap, in mebibytes, on the RAM one test run holds in its RAM folder: the bytes of every file the run writes there, the bytecode cache of the test process included. A run that passes it is stopped while it goes, and it ends INDETERMINATE (exit 75, neither a pass nor a failure) with what, why and how; a value that is not a whole number above 0 is a defect named with its key. The runner reads this key from the declaration, never from an environment variable |
 
-With no `tests` block the queue still works: classes `short` and `long`, one run at
-a time, no check and no candidate identity.
+The RAM placement is the default. The declaration decides the placement: a `TMPDIR` the environment already carries never does. A run on RAM gets its temporary folder under `ram_folder`, marked by a file the runner writes, and that folder replaces the inherited `TMPDIR`; the folder is removed when the run ends, and a folder whose runner was killed is removed by the next run. A run whose RAM placement is unavailable, or whose placement is declared disk, gets a new folder under the account's cache (`.cache/nwave/test-run-disk`), removed when the run ends; its notice names that folder, and a fallback prints one `WARNING` line. A `TMPDIR` that holds a marker a test run wrote is a nested run: it is kept, unless the declared placement is disk. An environment variable never chooses the placement, and a key the block does not know is a refusal.
+
+A test project (for example a workspace that `nwexpress init` creates) inside such a marked folder is admitted on RAM under its floor. A delivery lane is never admitted on a RAM-backed folder.
+
+With no declaration the queue still works: classes `short` and `long`, one run at a
+time, no check and no candidate identity.
 
 ## What this does not do
 

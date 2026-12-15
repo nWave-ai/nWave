@@ -18,4 +18,10 @@ An isolated checkout or single bugfix may run without a lane: work and commit in
 
 **Done:** the final review and public examination accepted the same CANDIDATE, trunk contains it, and the integrated lane is removed without loss of undeclared files.
 
+## How many lanes may be open
+
+`lanes.open_limit` in the repository's `.nwave/config.json` is the most lanes that may be open at once: a whole number of at least 1, default 4. The count is the linked worktrees of the project besides the main checkout, plus the local branches that no worktree has checked out, besides the trunk. A branch kept as an `archive/*` branch counts, because only a tag keeps a lane without counting; remote-tracking references and tags never count.
+
+While the count is below the limit, `lane open` proceeds as before. At or above it, `lane open` is refused with the counted lanes listed one per line with their kind, name and whether each holds commits the trunk does not. Finish the open work first: integrate a finished lane, discard a lane, or save it with an archive tag (`git tag archive/NAME BRANCH`) and then remove it. To open one more lane anyway, repeat the open with the human's words, given as `--authorized-by TEXT`; blank words do not authorize an open. An open that the words authorized prints them on its own line after its success line. Re-running `lane open` for a lane that already exists reports it and needs no words.
+
 See [lane reference](reference/lane.md) for options and refusals.

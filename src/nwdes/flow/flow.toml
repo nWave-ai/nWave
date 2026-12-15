@@ -1,0 +1,937 @@
+# The nwdes documents and packets as projections of records: each document is one projection, and its sections are the
+# ordered [[section]] rows that name it. A projection names the record it prints (registered by the composition root in
+# src/nwdes/projection/layout.py), its form and its label. A section names the member it prints, its heading (none prints
+# the body alone) and the named core that prints it; a section without a core prints its member with the field printer.
+#
+# This file is the source of src/nwdes/flow_data.py. Edit it, then run `python -m nwdes.shell.generate_flow_data`, and
+# commit both files: the drift law in tests/nwdes/architecture fails on a module that differs from this source.
+api = 2
+
+[[projection]]
+id = "brief-product"
+record = "brief-product"
+label = "Product"
+format = "brief"
+
+[[projection]]
+id = "brief-architecture"
+record = "brief-architecture"
+label = "Architecture"
+format = "brief"
+
+[[projection]]
+id = "brief-acceptance"
+record = "brief-acceptance"
+label = "Acceptance"
+format = "brief"
+
+[[projection]]
+id = "charter"
+record = "charter"
+label = "Charter"
+format = "block"
+
+[[projection]]
+id = "examine-packet"
+record = "examination"
+label = "Examine"
+format = "plain"
+
+[[projection]]
+id = "review-packet"
+record = "review"
+label = "Review"
+format = "plain"
+
+# The product brief: the request, the work, the product sections in their order.
+[[section]]
+projection = "brief-product"
+order = 1
+heading = "Request"
+pick = "request"
+core = "request"
+
+[[section]]
+projection = "brief-product"
+order = 2
+heading = "Work"
+pick = "work"
+
+[[section]]
+projection = "brief-product"
+order = 3
+heading = "Promises"
+pick = "promises"
+
+[[section]]
+projection = "brief-product"
+order = 4
+heading = "Scope"
+pick = "scope_in"
+core = "scope"
+
+[[section]]
+projection = "brief-product"
+order = 5
+heading = "Decisions"
+pick = "decisions"
+
+[[section]]
+projection = "brief-product"
+order = 6
+heading = "Journey"
+pick = "journey"
+
+[[section]]
+projection = "brief-product"
+order = 7
+heading = "Slices"
+pick = "slices"
+
+# The architecture brief: the paradigm, the shared records, the slices and the decisions.
+[[section]]
+projection = "brief-architecture"
+order = 1
+heading = "Paradigm"
+pick = "paradigm"
+core = "paradigm"
+
+[[section]]
+projection = "brief-architecture"
+order = 2
+heading = "Shared records"
+pick = "shared"
+
+[[section]]
+projection = "brief-architecture"
+order = 3
+heading = "Slices"
+pick = "slices"
+
+[[section]]
+projection = "brief-architecture"
+order = 4
+heading = "ADRs"
+pick = "adrs"
+core = "adr_rows"
+
+# The acceptance brief: the slices, the expectations, the charter and the examination.
+[[section]]
+projection = "brief-acceptance"
+order = 1
+heading = "Slices"
+pick = "acceptance"
+
+[[section]]
+projection = "brief-acceptance"
+order = 2
+heading = "Expectations"
+pick = "expectations"
+
+[[section]]
+projection = "brief-acceptance"
+order = 3
+heading = "Charter"
+pick = "charter"
+core = "charter_section"
+
+[[section]]
+projection = "brief-acceptance"
+order = 4
+heading = "Examination"
+pick = "examination"
+core = "examination"
+
+# The charter: the intent, the exploration and the expected observations of one feature charter.
+[[section]]
+projection = "charter"
+order = 1
+heading = "Intent"
+pick = "intent"
+core = "fenced"
+
+[[section]]
+projection = "charter"
+order = 2
+heading = "Charter"
+pick = "exploration"
+core = "fenced"
+
+[[section]]
+projection = "charter"
+order = 3
+heading = "Expected observations (oracle)"
+pick = "positive"
+core = "oracle"
+
+# The examine packet: the scope, the promises, the slices, the charter, the expectations and the workspace.
+[[section]]
+projection = "examine-packet"
+order = 1
+heading = "Scope"
+pick = "scope"
+core = "examine_scope"
+
+[[section]]
+projection = "examine-packet"
+order = 2
+heading = "Promises"
+pick = "promises"
+core = "examine_promises"
+
+[[section]]
+projection = "examine-packet"
+order = 3
+pick = "slices"
+core = "examine_slices"
+
+[[section]]
+projection = "examine-packet"
+order = 4
+heading = "Charter"
+pick = "charter"
+core = "charter_block"
+
+[[section]]
+projection = "examine-packet"
+order = 5
+heading = "Expectations"
+pick = "expectations"
+core = "examine_expectations"
+
+[[section]]
+projection = "examine-packet"
+order = 6
+heading = "Workspace"
+pick = "workspace"
+core = "examine_workspace"
+
+# The review packet: the acceptance line, the path index, the shared records line, the slices and the diff.
+[[section]]
+projection = "review-packet"
+order = 1
+pick = "acceptance_document"
+core = "acceptance_line"
+
+[[section]]
+projection = "review-packet"
+order = 2
+heading = "Paths"
+pick = "paths"
+core = "review_paths"
+
+[[section]]
+projection = "review-packet"
+order = 3
+pick = "architecture_document"
+core = "shared_line"
+
+[[section]]
+projection = "review-packet"
+order = 4
+pick = "slices"
+core = "review_slices"
+
+[[section]]
+projection = "review-packet"
+order = 5
+heading = "Diff"
+pick = "diff"
+core = "review_diff"
+
+# The prompt recipes: each recipe's roles, its sources in their order, and the flags it declares beyond its sources.
+# The derivations are the values those sources read; a derivation id is its placeholder unless two recipes
+# read that placeholder differently, in which case the id is the recipe id and the placeholder.
+
+[[recipe]]
+id = "po.discuss-v1"
+roles = ["nw-product-owner"]
+sources = ["role", "feature", "request", "work", "po.discuss-v1.product", "po.discuss-v1.authority", "asks", "repo_root", "root_input", "jev", "po.discuss-v1.header"]
+task = "discuss"
+
+[[recipe]]
+id = "design.architect-v10"
+roles = ["nw-solution-architect"]
+sources = ["role", "feature", "request", "work", "design.architect-v10.authority", "design.architect-v10.product", "adrs", "design", "fixed", "asks", "repo_root", "root_input", "jev", "design.architect-v10.header"]
+
+[[recipe]]
+id = "oracle.atd-v4"
+roles = ["nw-acceptance-designer"]
+sources = ["role", "feature", "request", "oracle.atd-v4.value", "observation", "slice_work", "oracle.atd-v4.authority", "oracle_path", "supports", "targets", "paradigm", "oracle.atd-v4.verification", "public_oracle", "oracle.atd-v4.obligations", "oracle.atd-v4.properties", "promises", "journey", "slice_deps", "arch_tests", "contract_tests", "adrs", "owed", "examine_rework", "asks", "repo_root", "root_input", "jev", "oracle.atd-v4.header"]
+
+[[recipe]]
+id = "review.atd-v1"
+roles = ["nw-acceptance-designer-reviewer"]
+sources = ["role", "feature", "request", "review.atd-v1.value", "observation", "slice_work", "review.atd-v1.authority", "oracle_path", "supports", "targets", "paradigm", "review.atd-v1.verification", "public_oracle", "review.atd-v1.obligations", "review.atd-v1.properties", "promises", "journey", "slice_deps", "arch_tests", "contract_tests", "adrs", "acceptance_index", "expectations", "diff", "commit", "touched", "request_size", "questions_tests", "repo_root", "root_input", "jev", "review.atd-v1.header"]
+review_subject = "oracle"
+
+[[recipe]]
+id = "craft.impl-v4"
+roles = ["nw-software-crafter", "nw-functional-software-crafter"]
+sources = ["role", "feature", "request", "craft.impl-v4.value", "observation", "slice_work", "implementation_mode", "jev_decision", "craft.impl-v4.authority", "operations", "adrs", "targets", "paradigm", "oracle_line", "supports", "craft.impl-v4.verification", "craft.impl-v4.obligations", "examine_rework", "repo_root", "root_input", "jev", "craft.impl-v4.header"]
+
+[[recipe]]
+id = "craft.prefactor-v4"
+roles = ["nw-software-crafter", "nw-functional-software-crafter"]
+sources = ["role", "feature", "request", "craft.prefactor-v4.value", "observation", "phase", "craft.prefactor-v4.authority", "operations", "targets", "paradigm", "move", "preserved", "existing_oracle", "craft.prefactor-v4.verification", "jev_decision", "acceptance_index", "repo_root", "root_input", "jev", "craft.prefactor-v4.header"]
+
+[[recipe]]
+id = "examine.expectations-v1"
+roles = ["nw-user-examiner"]
+sources = ["promises", "expectation_form", "root_input", "examine_level", "asks", "jev", "examine.expectations-v1.header"]
+task = "expectations"
+
+[[recipe]]
+id = "po.charter-v1"
+roles = ["nw-product-owner"]
+sources = ["request", "po.charter-v1.value", "slices", "promises", "journey", "root_input", "jev", "po.charter-v1.header"]
+task = "charter"
+checks = "all-slice-designs"
+
+[[recipe]]
+id = "examine.user-v1"
+roles = ["nw-user-examiner"]
+sources = ["examine.user-v1.packet", "examine_level", "questions_examine", "jev", "examine.user-v1.header"]
+task = "examine"
+
+[[recipe]]
+id = "review.craft-v1"
+roles = ["nw-software-crafter-reviewer"]
+sources = ["feature", "request", "paradigm", "review.craft-v1.authority", "adrs", "review.craft-v1.packet", "commit", "touched", "request_size", "questions_code", "repo_root", "root_input", "jev", "review.craft-v1.header"]
+admits = ["diff", "slice"]
+optional = ["slice"]
+review_subject = "candidate"
+slice_review_subject = "slice"
+
+[[recipe]]
+id = "review.design-v1"
+roles = ["nw-solution-architect-reviewer"]
+sources = ["feature", "request", "paradigm", "adrs", "review.design-v1.authority", "diff", "request_size", "questions_architecture", "repo_root", "root_input", "jev", "review.design-v1.header"]
+review_subject = "design"
+
+[[recipe]]
+id = "review.requirements-v1"
+roles = ["nw-product-owner-reviewer"]
+sources = ["feature", "request", "review.requirements-v1.product", "review.requirements-v1.authority", "request_size", "questions_requirements", "repo_root", "root_input", "jev", "review.requirements-v1.header"]
+review_subject = "requirements"
+
+[[derivation]]
+id = "role"
+derive = "input"
+slot = "role"
+format = "input"
+
+[[derivation]]
+id = "feature"
+derive = "path"
+slot = "scope.id"
+format = "field"
+
+[[derivation]]
+id = "request"
+derive = "path"
+slot = "request"
+format = "field"
+
+[[derivation]]
+id = "work"
+derive = "path"
+slot = "work"
+format = "field"
+
+[[derivation]]
+id = "po.discuss-v1.product"
+derive = "current_product"
+format = "derivation"
+placeholder = "product"
+
+[[derivation]]
+id = "po.discuss-v1.authority"
+derive = "authority/po"
+format = "derivation"
+placeholder = "authority"
+
+[[derivation]]
+id = "asks"
+derive = "asks"
+format = "derivation"
+
+[[derivation]]
+id = "repo_root"
+derive = "input"
+slot = "repo_root"
+format = "input"
+
+[[derivation]]
+id = "root_input"
+derive = "input"
+slot = "root_input"
+format = "input"
+
+[[derivation]]
+id = "jev"
+derive = "input"
+slot = "jev"
+format = "input"
+
+[[derivation]]
+id = "po.discuss-v1.header"
+derive = "header_with_baseline"
+format = "derivation"
+placeholder = "header"
+
+[[derivation]]
+id = "design.architect-v10.authority"
+derive = "authority/architect"
+format = "derivation"
+placeholder = "authority"
+
+[[derivation]]
+id = "design.architect-v10.product"
+derive = "path"
+slot = "product"
+format = "field"
+placeholder = "product"
+
+[[derivation]]
+id = "adrs"
+derive = "path"
+slot = "design.adrs"
+format = "field"
+
+[[derivation]]
+id = "design"
+derive = "current_design"
+format = "derivation"
+
+[[derivation]]
+id = "fixed"
+derive = "fixed"
+format = "derivation"
+
+[[derivation]]
+id = "design.architect-v10.header"
+derive = "header_with_baseline"
+format = "derivation"
+placeholder = "header"
+
+[[derivation]]
+id = "oracle.atd-v4.value"
+derive = "input"
+slot = "slice"
+format = "input"
+placeholder = "value"
+
+[[derivation]]
+id = "observation"
+derive = "path"
+slot = "product.slices[].observation"
+format = "field"
+
+[[derivation]]
+id = "slice_work"
+derive = "path"
+slot = "product.slices[].work"
+format = "field"
+
+[[derivation]]
+id = "oracle.atd-v4.authority"
+derive = "authority/atd"
+format = "derivation"
+placeholder = "authority"
+
+[[derivation]]
+id = "oracle_path"
+derive = "path"
+slot = "design.slices.S.oracle"
+format = "field"
+
+[[derivation]]
+id = "supports"
+derive = "path"
+slot = "design.slices.S.supports"
+format = "field"
+
+[[derivation]]
+id = "targets"
+derive = "path"
+slot = "design.slices.S.targets"
+format = "field"
+
+[[derivation]]
+id = "paradigm"
+derive = "path"
+slot = "design.paradigm"
+format = "field"
+
+[[derivation]]
+id = "oracle.atd-v4.verification"
+derive = "verification"
+format = "derivation"
+placeholder = "verification"
+
+[[derivation]]
+id = "public_oracle"
+derive = "path"
+slot = "design.slices.S.public_oracle"
+format = "field"
+
+[[derivation]]
+id = "oracle.atd-v4.obligations"
+derive = "atd_obligations"
+format = "derivation"
+placeholder = "obligations"
+
+[[derivation]]
+id = "oracle.atd-v4.properties"
+derive = "atd_properties"
+format = "derivation"
+placeholder = "properties"
+
+[[derivation]]
+id = "promises"
+derive = "path"
+slot = "product.promises"
+format = "field"
+
+[[derivation]]
+id = "journey"
+derive = "path"
+slot = "product.journey"
+format = "field"
+
+[[derivation]]
+id = "slice_deps"
+derive = "path"
+slot = "product.slices[].depends_on"
+format = "field"
+
+[[derivation]]
+id = "arch_tests"
+derive = "reach.architectural_tests"
+format = "derivation"
+
+[[derivation]]
+id = "contract_tests"
+derive = "reach.contract_tests"
+format = "derivation"
+
+[[derivation]]
+id = "owed"
+derive = "atd_owed"
+format = "derivation"
+
+[[derivation]]
+id = "examine_rework"
+derive = "examine_rework"
+format = "derivation"
+
+[[derivation]]
+id = "oracle.atd-v4.header"
+derive = "header_with_baseline"
+format = "derivation"
+placeholder = "header"
+
+[[derivation]]
+id = "review.atd-v1.value"
+derive = "input"
+slot = "slice"
+format = "input"
+placeholder = "value"
+
+[[derivation]]
+id = "review.atd-v1.authority"
+derive = "authority/review"
+format = "derivation"
+placeholder = "authority"
+
+[[derivation]]
+id = "review.atd-v1.verification"
+derive = "verification"
+format = "derivation"
+placeholder = "verification"
+
+[[derivation]]
+id = "review.atd-v1.obligations"
+derive = "atd_obligations"
+format = "derivation"
+placeholder = "obligations"
+
+[[derivation]]
+id = "review.atd-v1.properties"
+derive = "review_properties"
+format = "derivation"
+placeholder = "properties"
+
+[[derivation]]
+id = "acceptance_index"
+derive = "acceptance_index"
+format = "derivation"
+
+[[derivation]]
+id = "expectations"
+derive = "path"
+slot = "expectations"
+format = "field"
+
+[[derivation]]
+id = "diff"
+derive = "input"
+slot = "diff"
+format = "input"
+
+[[derivation]]
+id = "commit"
+derive = "input"
+slot = "commit"
+format = "input"
+
+[[derivation]]
+id = "touched"
+derive = "input"
+slot = "touched"
+format = "input"
+
+[[derivation]]
+id = "request_size"
+derive = "request_size"
+format = "derivation"
+
+[[derivation]]
+id = "questions_tests"
+derive = "questions"
+slot = "tests"
+format = "questions"
+
+[[derivation]]
+id = "review.atd-v1.header"
+derive = "header_with_baseline"
+format = "derivation"
+placeholder = "header"
+
+[[derivation]]
+id = "craft.impl-v4.value"
+derive = "input"
+slot = "slice"
+format = "input"
+placeholder = "value"
+
+[[derivation]]
+id = "implementation_mode"
+derive = "implementation_mode"
+format = "derivation"
+
+[[derivation]]
+id = "jev_decision"
+derive = "jev_decision"
+format = "derivation"
+
+[[derivation]]
+id = "craft.impl-v4.authority"
+derive = "authority/craft"
+format = "derivation"
+placeholder = "authority"
+
+[[derivation]]
+id = "operations"
+derive = "reach.constraints"
+format = "derivation"
+
+[[derivation]]
+id = "oracle_line"
+derive = "path"
+slot = "design.slices.S.oracle"
+format = "field"
+
+[[derivation]]
+id = "craft.impl-v4.verification"
+derive = "verification"
+format = "derivation"
+placeholder = "verification"
+
+[[derivation]]
+id = "craft.impl-v4.obligations"
+derive = "craft_view"
+format = "derivation"
+placeholder = "obligations"
+
+[[derivation]]
+id = "craft.impl-v4.header"
+derive = "header_with_baseline"
+format = "derivation"
+placeholder = "header"
+
+[[derivation]]
+id = "craft.prefactor-v4.value"
+derive = "input"
+slot = "slice"
+format = "input"
+placeholder = "value"
+
+[[derivation]]
+id = "phase"
+derive = "input"
+slot = "phase"
+format = "input"
+
+[[derivation]]
+id = "craft.prefactor-v4.authority"
+derive = "authority/prefactor"
+format = "derivation"
+placeholder = "authority"
+
+[[derivation]]
+id = "move"
+derive = "path"
+slot = "design.slices.S.prefactoring.move"
+format = "field"
+
+[[derivation]]
+id = "preserved"
+derive = "path"
+slot = "design.slices.S.prefactoring.preserved"
+format = "field"
+
+[[derivation]]
+id = "existing_oracle"
+derive = "path"
+slot = "design.slices.S.prefactoring.existing_oracle"
+format = "field"
+
+[[derivation]]
+id = "craft.prefactor-v4.verification"
+derive = "prefactoring_verification"
+format = "derivation"
+placeholder = "verification"
+
+[[derivation]]
+id = "craft.prefactor-v4.header"
+derive = "header_with_baseline"
+format = "derivation"
+placeholder = "header"
+
+[[derivation]]
+id = "expectation_form"
+derive = "expectation_form"
+format = "derivation"
+
+[[derivation]]
+id = "examine_level"
+derive = "examine_level_line"
+format = "derivation"
+
+[[derivation]]
+id = "examine.expectations-v1.header"
+derive = "header"
+format = "derivation"
+placeholder = "header"
+
+[[derivation]]
+id = "po.charter-v1.value"
+derive = "path"
+slot = "work.value"
+format = "field"
+placeholder = "value"
+
+[[derivation]]
+id = "slices"
+derive = "charter_slices"
+format = "derivation"
+
+[[derivation]]
+id = "po.charter-v1.header"
+derive = "header"
+format = "derivation"
+placeholder = "header"
+
+[[derivation]]
+id = "examine.user-v1.packet"
+derive = "packet/examine"
+format = "derivation"
+placeholder = "packet"
+
+[[derivation]]
+id = "questions_examine"
+derive = "questions_examine"
+format = "derivation"
+
+[[derivation]]
+id = "examine.user-v1.header"
+derive = "header"
+format = "derivation"
+placeholder = "header"
+
+[[derivation]]
+id = "review.craft-v1.authority"
+derive = "authority/review"
+format = "derivation"
+placeholder = "authority"
+
+[[derivation]]
+id = "review.craft-v1.packet"
+derive = "packet/review"
+format = "derivation"
+placeholder = "packet"
+
+[[derivation]]
+id = "questions_code"
+derive = "questions"
+slot = "code"
+format = "questions"
+
+[[derivation]]
+id = "review.craft-v1.header"
+derive = "header_with_baseline"
+format = "derivation"
+placeholder = "header"
+
+[[derivation]]
+id = "review.design-v1.authority"
+derive = "authority/review"
+format = "derivation"
+placeholder = "authority"
+
+[[derivation]]
+id = "questions_architecture"
+derive = "questions"
+slot = "architecture"
+format = "questions"
+
+[[derivation]]
+id = "review.design-v1.header"
+derive = "header_with_baseline"
+format = "derivation"
+placeholder = "header"
+
+[[derivation]]
+id = "review.requirements-v1.product"
+derive = "path"
+slot = "product"
+format = "field"
+placeholder = "product"
+
+[[derivation]]
+id = "review.requirements-v1.authority"
+derive = "authority/po"
+format = "derivation"
+placeholder = "authority"
+
+[[derivation]]
+id = "questions_requirements"
+derive = "questions"
+slot = "requirements"
+format = "questions"
+
+[[derivation]]
+id = "review.requirements-v1.header"
+derive = "header_with_baseline"
+format = "derivation"
+placeholder = "header"
+
+# The coverage, exclusivity, expectation and examination rules the design, product and examination records are checked
+# against, in the order gate reports the failures of one subject. A row applies to the subjects of its scope and member; the
+# refusal id names the wording the nwdes handoff prints for a failure (the wording is Python, keyed by that id). The
+# predicate and refusal names are the ones the composition root registers in src/nwdes/projection/layout.py.
+[[rule]]
+id = "blank-reason"
+scope = "reason"
+member = "not-applicable-row"
+predicate = "present"
+args = ["reason_given"]
+refusal = "blank-reason"
+
+[[rule]]
+id = "analysis-exclusivity"
+scope = "record"
+member = "analysis"
+predicate = "exclusive"
+args = ["decisions", "reasoned"]
+refusal = "analysis-exclusivity"
+
+[[rule]]
+id = "unresolved-site"
+scope = "record"
+member = "site"
+predicate = "present"
+args = ["resolved"]
+refusal = "unresolved-site"
+
+[[rule]]
+id = "slice-exclusivity"
+scope = "slice"
+member = "analysis"
+predicate = "exclusive"
+args = ["declared", "reasoned"]
+refusal = "slice-exclusivity"
+
+[[rule]]
+id = "target-coverage"
+scope = "owed-target"
+member = "analysis"
+predicate = "any_present"
+args = ["records_exempt", "shared_exempt", "matched"]
+refusal = "target-coverage"
+
+[[rule]]
+id = "design-coverage"
+scope = "owed-design"
+member = "analysis"
+predicate = "present"
+args = ["recorded"]
+refusal = "design-coverage"
+
+[[rule]]
+id = "slice-coverage"
+scope = "owed-slice"
+member = "analysis"
+predicate = "any_present"
+args = ["declared", "records_exempt", "shared_exempt"]
+refusal = "slice-coverage"
+
+[[rule]]
+id = "uncovered-promise"
+scope = "promise"
+member = "promise"
+predicate = "member_has_row"
+args = ["cited", "id"]
+refusal = "uncovered-promise"
+
+[[rule]]
+id = "missing-expectations"
+scope = "examination"
+member = "fixed"
+predicate = "present"
+args = ["fixed"]
+refusal = "missing-expectations"
+
+[[rule]]
+id = "expectation-without-verdict"
+scope = "examination"
+member = "expectation-row"
+predicate = "member_has_row"
+args = ["verdicts", "id"]
+refusal = "expectation-without-verdict"
+
+[[rule]]
+id = "verdict-without-expectation"
+scope = "examination"
+member = "verdict-name"
+predicate = "member_has_row"
+args = ["known", "identity"]
+refusal = "verdict-without-expectation"
+
+[[rule]]
+id = "uncited-verdict"
+scope = "examination"
+member = "verdict"
+predicate = "any_present"
+args = ["unexamined", "cited"]
+refusal = "uncited-verdict"
+
+[[rule]]
+id = "dangling-citation"
+scope = "examination"
+member = "citation"
+predicate = "member_has_row"
+args = ["recorded", "citation"]
+refusal = "dangling-citation"

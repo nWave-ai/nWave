@@ -44,8 +44,8 @@ updates `jobs.yaml` with the validated job and a changelog entry.
 
 ## What Replaced the Delta Directory
 
-The 3.x answer for per-feature records was a delta directory,
-`docs/features/{id}/`, with at most six files per feature:
+The 3.x answer for per-feature records was a delta directory, one subfolder per
+feature id under the retired plural 3.x folder, with at most six files per feature:
 `feature-brief.md`, `recommendation.md`, `user-stories.md`,
 `wave-decisions.md`, `acceptance-tests.feature` and `roadmap.json`.
 

@@ -1,0 +1,35 @@
+{
+  "review": {
+    "default": 2,
+    "lowest": 1,
+    "highest": 5
+  },
+  "examine": {
+    "default": "standard",
+    "levels": [
+      {
+        "name": "quick",
+        "repair_rounds": 0
+      },
+      {
+        "name": "standard",
+        "repair_rounds": 1
+      },
+      {
+        "name": "extended",
+        "repair_rounds": 2
+      }
+    ]
+  },
+  "command": {
+    "bound": {
+      "default": 300,
+      "ceiling": 3600
+    }
+  },
+  "storage": {
+    "min_free_gib": {
+      "default": 10
+    }
+  }
+}

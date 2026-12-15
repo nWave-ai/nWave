@@ -31,11 +31,10 @@ from nwave_ai.testrun.queued_run import (
     Where,
     queued_run,
 )
-from nwave_ai.testrun.refusal import Refusal
+from nwave_ai.testrun.refusal import EXIT_REFUSED, Refusal
 from nwave_ai.testrun.selection import Unusable
 
 
-EXIT_REFUSED = 2
 # The conventional "temporary failure, try again": nothing ran, nothing was judged.
 EXIT_INDETERMINATE = 75
 EXIT_TIMED_OUT = 124
@@ -57,7 +56,8 @@ run: run one test command through the test queue of this account (one queue per
                        not counted; default: the declared command's limit, else none
   --receipt FILE       also write the receipt of the run to FILE
 
-select: print the tests a change selects, one per line.
+select: print the tests a change selects, one per line; then on standard error the
+  command that runs exactly those tests (RUN:), when the declaration names one.
   PATH ...             the changed files, relative to the project root
   --use NAME           the declared use whose depth applies (required)
   --add TEST           also select this test; may be repeated; nothing is removed
@@ -65,8 +65,9 @@ select: print the tests a change selects, one per line.
 
 both:
   --root DIR           the project tree; default: the current directory
-  --declaration FILE   read the tests declaration from FILE instead of the tests
-                       block of .nwave/config.json
+  --declaration FILE   read the tests declaration from FILE instead of the repository's
+                       tracked .nwave/tests-declaration.json and the tests block of
+                       .nwave/config.json
   -h, --help           print this text
 """
 
@@ -94,8 +95,7 @@ def _say(line: str) -> None:
 
 
 def _refuse(refusal: Refusal) -> int:
-    for line in refusal.lines():
-        print(line, file=sys.stderr, flush=True)
+    refusal.print_to(sys.stderr)
     return EXIT_REFUSED
 
 
@@ -237,6 +237,8 @@ def _select(words: list[str]) -> int:
         return _refuse(sourced)
     rules = sourced.declaration.selection
     if rules is None:
+        if parsed.last("--declaration") is None:
+            return _refuse(selection_report.no_declaration_refusal(sourced.source))
         return _refuse(selection_report.no_selection_refusal(sourced.source))
     use = selection_report.declared_use(rules, parsed.last("--use"))
     if isinstance(use, Refusal):
@@ -251,6 +253,14 @@ def _select(words: list[str]) -> int:
         return _refuse(report)
     for note in report.notes:
         print(note, file=sys.stderr)
+    for line in selection_report.command_lines(
+        rules.command,
+        report.tests,
+        parsed.last("--root"),
+        parsed.last("--declaration"),
+        sys.executable,
+    ):
+        print(line, file=sys.stderr)
     if "--json" in parsed.options:
         print(json.dumps(report.document, sort_keys=True, indent=2))
         return 0

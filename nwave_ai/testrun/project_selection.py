@@ -1,6 +1,6 @@
 """Select the tests of a change in a project: the one wiring of the selector's steps.
 
-The CLI and the commit gate both call this. It reads the tree once, prepares the
+The CLI and the lane gate both call this. It reads the tree once, prepares the
 declared dependents command (run in rounds, and only when a path needs dependents, by
 ``select_tests``) and hands both to the pure ``selection.select_tests``. A project that
 declares no command gets an empty answer: its files are then decided by the other

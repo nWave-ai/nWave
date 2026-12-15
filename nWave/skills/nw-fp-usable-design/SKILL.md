@@ -133,10 +133,10 @@ Define constrained roles for your codebase. Each role specifies: responsibilitie
 | Role | Responsibilities | Can Call | Test With |
 |---|---|---|---|
 | Controller | Delegates operations, renders views | Services, Command Objects | Component tests |
-| Command Object | Validates input, delegates writes | Database services, queries | Unit tests |
+| Command Object | Validates input, delegates writes | Database services, queries | Scenarios through the public port |
 | Application Service | Orchestrates business logic | Commands, other services | Integration tests |
-| Database Query | Read-only data access | Database only | Unit tests |
-| View Model | Shapes data for presentation | Nothing | Unit tests |
+| Database Query | Read-only data access | Database only | Scenarios through the public port |
+| View Model | Shapes data for presentation | Nothing | Scenarios through the public port |
 
 **Why**: Makes design "easy to use correctly, hard to use incorrectly." Controller can't write to database, so database bugs can't originate in Controllers.
 
@@ -176,7 +176,7 @@ See [fp-algebra-driven-design](../nw-fp-algebra-driven-design/SKILL.md) section 
 
 [INTERMEDIATE]
 
-Assign testing approach to each design element role. Controllers get component tests. Command objects get unit tests. Removes "how should I test this?" decision entirely.
+Assign testing approach to each design element role. Controllers get component tests. Command objects get scenarios through the public port. Removes "how should I test this?" decision entirely.
 
 **Why**: Reduces decision fatigue. Tests also document and enforce what each role should do.
 

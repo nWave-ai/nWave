@@ -218,6 +218,6 @@ The platform-architect needs these KPI facts from the product authority to plan 
 ## References
 
 For deeper reading on source frameworks:
-- Running Lean (Maurya): `docs/research/running-lean-research.md`
-- Measure What Matters (Doerr): `docs/research/measure-what-matters-research.md`
-- Who Does What By How Much (Gothelf/Seiden): `docs/research/who-does-what-research.md`
+- Running Lean (Maurya): `running-lean-research.md`, read with `nwdes document read --kind research --name running-lean-research.md`
+- Measure What Matters (Doerr): `measure-what-matters-research.md`, read with `nwdes document read --kind research --name measure-what-matters-research.md`
+- Who Does What By How Much (Gothelf/Seiden): `who-does-what-research.md`, read with `nwdes document read --kind research --name who-does-what-research.md`

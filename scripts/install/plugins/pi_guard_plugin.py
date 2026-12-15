@@ -19,6 +19,10 @@ import subprocess
 from pathlib import Path
 
 from nwave_ai.rendered_bytes import owns_digest
+from scripts.install.cold_start_limits import (
+    COLD_START_PROBE_TIMEOUT_SECONDS,
+    cold_start_timeout_text,
+)
 from scripts.install.plugins.base import (
     InstallationPlugin,
     InstallContext,
@@ -150,8 +154,12 @@ class PiGuardExtensionPlugin(InstallationPlugin):
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
-                timeout=15,
+                timeout=COLD_START_PROBE_TIMEOUT_SECONDS,
                 check=False,
+            )
+        except subprocess.TimeoutExpired:
+            return cold_start_timeout_text(
+                f"the nWave guard probe `{python} -c import nwave_ai.hooks`"
             )
         except (OSError, subprocess.SubprocessError) as error:
             return (

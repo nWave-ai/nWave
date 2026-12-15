@@ -5,7 +5,7 @@ Use before DISCUSS — runs JTBD analysis, competitive research, structured brai
 **Wave:** Other
 **Model:** sonnet
 **Max turns:** 45
-**Tools:** Read, Write, Edit, Glob, Grep, WebFetch, WebSearch, Task, SendMessage
+**Tools:** Read, Write, Edit, Glob, Grep, Bash, WebFetch, WebSearch, Task, SendMessage
 
 ## Commands
 

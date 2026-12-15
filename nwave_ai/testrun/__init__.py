@@ -10,6 +10,14 @@ Layout: ``queue_policy``, ``declaration``, ``selection``, ``dependents`` and the
 closure of ``dependents`` decide (pure); ``account_queue``, ``capacity``, ``execution``,
 ``orphan_guard``, ``project_tree``, ``dependents.command`` and ``declaration_source``
 act; ``project_selection`` wires them for every caller; ``queued_run`` is the entry
-other code calls; ``cli`` is the command line. The language rules of a repository are
-its own declared command (for nWave: ``scripts/hooks/python_dependents.py``).
+other code calls; ``cli`` is the command line. ``nwcore_admission`` decides where the
+queue gets nwcore and ``start`` applies it: both ``python -m nwave_ai.testrun`` and
+``nwave-ai tests`` start there. The language rules of a repository are its own declared
+command (for nWave: ``scripts/hooks/python_dependents.py``).
 """
+
+from nwave_ai.testrun.start import admit
+
+
+# Every import of this package admits the nwcore it needs, from any interpreter: see start.admit.
+admit()

@@ -20,6 +20,10 @@ You need a project with nWave installed and your assistant working in it.
 
 Not covered at any level: security, load or checks on other machines. The tool also says: a row not examined is never green. A longer level is not safer.
 
+**Sizes** decide which deliveries get which checks. The built-in sizes (ADR-CORE-004 Amendment 7) are: the review runs once on the delivery for sizes S and M and on each slice for size L; the examination runs for sizes M and L, once on the complete feature. Two keys in `.nwave/config.json` change them: `examine.sizes` lists the sizes that get an examination (default `["M", "L"]`), and `review.slice_sizes` lists the sizes whose review runs per slice (default `["L"]`). Each list names S, M or L, each at most once. `nwave-ai rigor --examine-sizes S,M,L` and `nwave-ai rigor --review-slice-sizes S,M,L` set them, and `nwave-ai rigor --show` prints both lists with their source.
+
+To get back the sizes of before this change, set both keys: `examine.sizes` to `["L"]` and `review.slice_sizes` to `["M", "L"]`. Setting `examine.sizes` to `["L"]` alone is not enough: size M would then have no examination and a review on the delivery, not the per-slice review it had before.
+
 ## Ask your assistant to change them
 
 Say what you want, for example "use 3 review rounds and the extended examine level". The assistant reads the current values, asks you in one batch about anything still missing (review rounds, examine level, which AI model does which work, readable summary pages, other AI tools on this computer), tells you the one command it will run, runs it, and shows you the new values.

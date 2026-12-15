@@ -41,7 +41,7 @@ nwdes writes its closed run evidence separately from the handoff.
 The host runs each declared verification command once per candidate and captures
 actual RED/GREEN and live native observations; the root never repeats them.
 The final reviewer owns selection and sufficiency of the touched-file selected tests.
-It reuses a complete applicable native result (host, CI or the normal commit hook)
+It reuses a complete applicable native result (host or CI)
 whose source, test, argv and runtime inputs are unchanged, citing its original operator
 and run; it executes only missing or affected checks, once. Reuse never waives a check.
 The final whole-candidate independent

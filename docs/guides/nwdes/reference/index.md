@@ -70,7 +70,7 @@ Crafters record with the common write options and their assigned `--slice`; revi
 | Kind | Verbs and fields |
 |---|---|
 | `craft` | `file add --path PATH --change Created\|Modified\|Deleted`; `command add --command COMMAND --exit NUMBER`; `close --outcome accepted\|rejected --diagnostic TEXT [--blocked-by TEXT] [--role {nw-software-crafter,nw-functional-software-crafter}]`; inside Git `--role` is required before any publication, and it is stored only in the close receipt, never the run record |
-| `review` | `observation add --text TEXT` or `--text-file PATH`; `observation set\|remove --id R<n>` or `--at N`; `finding add --location LOCATION --obligation TEXT --observation TEXT --remediation TEXT --owner oracle\|design\|implementation\|product`; `close --outcome accepted\|rejected --diagnostic TEXT` refuses `ReviewUnobserved` without an observation and `StaleObservation` for dirty or mismatched commit stamps; `findings --owner OWNER` reads only that owner's findings |
+| `review` | `observation add --text TEXT` or `--text-file PATH`; `observation set\|remove --id R<n>` or `--at N`; `answer set --question ID --answer yes\|no\|not-judged --locator L` with `--expected` and `--observed` for a no, `--reason` for not-judged; `note add --what TEXT --why TEXT --how TEXT --locator L` (never blocks); `finding add --floor loss\|silent-wrong\|security --observation R<n> --what TEXT --why TEXT --how TEXT --locator L --owner oracle\|design\|implementation\|product` (blocks; danger floor only); `close --diagnostic TEXT [--basis T]` derives accepted or rejected from the answers and refuses `ReviewUnobserved` without an observation, `MissingAnswer` for an unanswered printed question and `StaleObservation` for dirty or mismatched commit stamps; `findings --subject S --owner OWNER` reads only that owner's findings |
 
 
 ## Measure
@@ -130,10 +130,11 @@ Lane commands instead read global `~/.nwave/config.json` and the resolved main w
 | Key | Allowed tiers | Value and default |
 |---|---|---|
 | `nwdes.feature.directory` | Global, repository | Base directory string, default `docs/feature`; appends `/<ID>` |
+| `documents.root` | Global, repository | Repository-relative folder the document kinds are placed under, default `docs`; a feature or epic tier that sets it is refused. A kind with its own full-path key takes that key instead of the root, for that kind only: `nwdes.project.directory` (product), `nwdes.feature.directory` (feature), `nwdes.epic.directory` (epic) and `adr.directory` (adr). The other kinds take the root |
 | `nwdes.epic.directory` | Global, repository | Base directory string, default `docs/epic`; appends `/<ID>` |
 | `nwdes.project.directory` | Global, repository | Directory string, default `docs/product`; no ID appended |
 | `nwdes.directory` | Feature or epic only | Complete directory string for that scope; overrides its base-directory-plus-ID destination; no extra ID appended |
-| `adr.directory` | Global, repository | Repository-wide ADR directory string, default `docs/product/architecture`; refused in feature/epic tiers |
+| `adr.directory` | Global, repository | Repository-wide ADR directory string; when unset, the product folder under the documents root (`docs/product/architecture` by default); refused in feature/epic tiers |
 | `lanes.trunk` | Global, repository | Nonempty single-line branch string; no built-in trunk; refused in feature/epic tiers |
 | `lanes.disposable` | Global, repository | List of nonempty pattern strings, default empty; refused in feature/epic tiers |
 | `jev` | Global, repository | Jev consent: `authorized` or `unauthorized`; persistent, user-owned consent used by `nwdes prompt` when `--jev` is omitted (the flag wins, then the repository tier, then the global tier); with no value declared consent is `authorized` by default; any other value refuses with `ConfigurationMalformed`; nwdes never writes this key; refused in feature/epic tiers |

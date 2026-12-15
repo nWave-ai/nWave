@@ -212,4 +212,4 @@ Rules to enforce:
 - [Rule 2, e.g., "No cross-module database access"]
 ```
 
-This annotation flows through acceptance-designer to software-crafter, who implements the architecture tests during the GREEN phase alongside the first component that establishes the structural boundary.
+This annotation flows through acceptance-designer to software-crafter. An architecture test is a fitness function: keep and run the existing general laws the rule can violate. A guard is needed when a costly boundary is not yet covered by the general laws (new, or existing and uncovered); the guard is a row in an existing general law, never a law file (nw-test-design-mandates, Architecture laws). If the general laws already cover the boundary, or no costly boundary is involved, no row is added.

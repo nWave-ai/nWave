@@ -18,12 +18,14 @@
 | architect-handoff/review.atd-v1.tmpl | handoff prompt | nwdes handoff prompt review.atd (version 1) |
 | architect-handoff/review.craft-v1.tmpl | handoff prompt | nwdes handoff prompt review.craft (version 1) |
 | architect-handoff/review.design-v1.tmpl | handoff prompt | nwdes handoff prompt review.design (version 1) |
+| architect-handoff/review.requirements-v1.tmpl | handoff prompt | nwdes handoff prompt review.requirements (version 1) |
 | beta-project-agents-section.md | markdown | nWave (beta) — How to Work in This Project |
 | beta-project-claude-section.md | markdown | nWave (beta) — How to Work in This Project |
-| delivery-route-fragment.md | markdown | Three routes are open to a Request: |
+| delivery-route-fragment.md | markdown | Four routes are open to a Request: |
 | design-architecture-interactive.yaml | interactive-design-architecture | Highly interactive architectural design and visual communication template for DESIGN wave with comprehensive stakeholder-specific visualization |
 | devops-production-readiness.yaml | moderate-demo-production-readiness | Moderately interactive production readiness and stakeholder validation template for DEVOPS wave with comprehensive deployment and business value validation |
 | discuss-requirements-interactive.yaml | interactive-discuss-requirements | Highly interactive requirements elicitation and stakeholder collaboration template for DISCUSS wave with comprehensive ATDD foundation establishment |
+| disk-policy-fragment.md | markdown | - Disk: scratch only in an ignored `.scratch/` folder in the lane or workspace; it goes with the lane once declared disposable. |
 | distill-acceptance-tests.yaml | moderate-distill-acceptance-tests | Moderately interactive acceptance test creation template for DISTILL wave with production service integration patterns and Given-When-Then automation |
 | experimental-readme.md | markdown | nWave — Experimental Channel |
 | nwave-complete-methodology.yaml | unknown | Comprehensive orchestration template for complete nWave methodology execution with full ATDD integration |

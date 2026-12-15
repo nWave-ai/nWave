@@ -14,6 +14,14 @@ to do right now.
 
 ---
 
+## Express deliveries
+
+`nwexpress` runs one bounded request from start to merge. One executor records each step, and an independent reviewer judges the candidate. Read [Deliver one request with nwexpress](./nwexpress/README.md) for what the tool is, how it compares with [nwdes](./nwdes/deliver-feature.md) and working directly, and how to run it. The guide is a how-to with short explanation parts.
+
+## The board
+
+`nwboard` keeps the todo of one project: its cards, their status and the deliveries that move them, with one board per project. Read [The nwboard board](./nwboard/README.md) for where the board lives, the verbs a person runs and the WIP limits.
+
 ## For your assistant
 
 `nwdes` is your assistant's tool, not a command you type. It gives an LLM a
@@ -56,5 +64,7 @@ throwaway repository, then run real work with the
 the way are defined in the [glossary](./glossary.md).
 
 **Coming from 3.x?** Follow [Migrate from nWave 3.x](./migrating-from-3x.md).
+
+**Already on 4.x and moving to a newer version?** Follow [Upgrade a project that already runs nWave](./upgrading-a-project.md).
 
 **Want the side-by-side?** See [v3 and v4 compared](./v3-and-v4-compared.md).

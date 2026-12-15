@@ -7,7 +7,7 @@ argument-hint: '[interactive | final human review | full delegation] [scope]'
 
 # Collaboration mode
 
-Load `nw-human-collaboration` before answering, from the host skill catalog or
+Read `~/.claude/skills/nw-human-collaboration/SKILL.md` before answering, from the host skill catalog or
 the source `nWave/skills/nw-human-collaboration/SKILL.md`. That skill owns the
 collaboration choices and their meaning; this command is their public entry point.
 

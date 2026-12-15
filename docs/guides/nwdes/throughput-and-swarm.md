@@ -34,8 +34,7 @@ work on feature write commands happens inside the lane
 ([use-lanes.md](use-lanes.md), steps 1–3). `lanes.trunk` in the project's nWave
 configuration must name the actual trunk branch before the first open. Create
 lanes in the user's project, never in temporary or cache directories
-(`nWave/skills/nw-throughput/SKILL.md`, "Disk ownership and retention" →
-Delivery lanes).
+(`nWave/skills/nw-throughput/SKILL.md`, "Disk ownership and retention").
 
 ## Admitting local runs by capacity
 
@@ -88,12 +87,9 @@ running test (`nWave/skills/nw-throughput/SKILL.md`, § Strategy rule 4).
   Strategy rule 5).
 - **Peer questions travel directly.** When native agent messaging is available,
   subagents contact the responsible role directly and root receives the outcome
-  or blockage; where it is genuinely absent, the root-mediated path remains
-  (`docs/feature/swarm-default-for-all-agents/handoff.json`, fact F588;
-  cooperation-by-default on every host is fact F589). No nWave inbox, transport,
-  registry, or protocol is introduced
-  (`docs/feature/swarm-default-for-all-agents/architecture.md`, decision D53
-  and constraint K13).
+  or blockage; where it is genuinely absent, the root-mediated path remains.
+  Cooperation by default holds on every host. No nWave inbox, transport,
+  registry, or protocol is introduced.
 
 ## Integrating and closing a feature
 
@@ -115,6 +111,14 @@ With several lanes live, integrate in dependency order and keep other lanes
 moving while one batch's broad run is red on CI; a red broad run names its
 failing tests and never ends by being ignored
 (`nWave/skills/nw-throughput/SKILL.md`, § Strategy rule 5).
+
+## Slices and the swarm with nwexpress
+
+nwexpress runs one request in one lane, with one executor. It follows the same lane and swarm rules as nwdes. The rules that differ (the declared base of a lane, composing before evidence, the review per candidate, the integration with a merge in the checkout, the round limits and the slices) are in the [nwexpress guide](../nwexpress/README.md#swarm-several-lanes-at-once) and its [slice how-to](../nwexpress/README.md#how-to-declare-and-deliver-slices).
+
+For nwdes, slices are declared with `nwdes slice set` and linked to the request's promises with `nwdes product slice add`. The first slice is the walking skeleton. Each later slice extends it with explicit dependencies. The route advises at most five slices for each feature. Nothing refuses a sixth. See [slice](reference/slice.md) and [Deliver a feature](deliver-feature.md).
+
+For capacity, the rules above apply to nwexpress lanes too. Every nwexpress command field runs through the account test queue. Two accounts on one machine have two queues.
 
 ## Choosing S/M/L ("auto")
 

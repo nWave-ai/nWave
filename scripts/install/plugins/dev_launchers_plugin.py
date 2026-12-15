@@ -15,6 +15,10 @@ from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from ..cold_start_limits import (
+    COLD_START_PROBE_TIMEOUT_SECONDS,
+    cold_start_timeout,
+)
 from .base import InstallationPlugin, InstallContext, PluginResult
 
 
@@ -50,7 +54,12 @@ class Unobservable:
     reason: str
 
 
-RuntimeMatch = Matches | Mismatch | Unobservable
+@dataclass(frozen=True)
+class TimedOut:
+    command: Path
+
+
+RuntimeMatch = Matches | Mismatch | Unobservable | TimedOut
 
 
 class StablePathState(Enum):
@@ -122,6 +131,8 @@ def plan_activation(
     if isinstance(current, Matches):
         return AlreadyActive()
     if not isinstance(candidate, Matches):
+        if isinstance(candidate, TimedOut):
+            return _timed_out(name, candidate)
         return Refuse(
             f"{name.value} launcher activation refused.",
             _runtime_reason(candidate),
@@ -137,9 +148,18 @@ def plan_activation(
     return Activate()
 
 
-def judge(name: LauncherName, resolved: RuntimeMatch) -> Verdict:
+def _timed_out(name: LauncherName, observed: TimedOut) -> Refuse:
+    what, why, how = cold_start_timeout(
+        f"the {name.value} launcher origin probe `{observed.command}`"
+    )
+    return Refuse(what, why, how)
+
+
+def judge(name: LauncherName, resolved: RuntimeMatch) -> Verdict | Refuse:
     if isinstance(resolved, Matches):
         return Active()
+    if isinstance(resolved, TimedOut):
+        return _timed_out(name, resolved)
     return Inactive(
         f"{name.value} PATH launcher is inactive.",
         _runtime_reason(resolved),
@@ -192,7 +212,7 @@ def _isolated_probe(
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
-                timeout=10,
+                timeout=COLD_START_PROBE_TIMEOUT_SECONDS,
                 check=False,
             )
         if result.returncode != 0:
@@ -202,6 +222,8 @@ def _isolated_probe(
             Path(origins["nwave_ai"]) if origins["nwave_ai"] is not None else None,
             Path(origins["nwdes"]) if origins["nwdes"] is not None else None,
         )
+    except subprocess.TimeoutExpired:
+        raise
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
         return None
 
@@ -247,6 +269,8 @@ class DevLaunchersPlugin(InstallationPlugin):
                 origins.nwdes.resolve() if origins.nwdes is not None else None,
             )
             return match_runtime(checkout, normalized)
+        except subprocess.TimeoutExpired:
+            return TimedOut(command)
         except (OSError, RuntimeError, subprocess.SubprocessError) as error:
             return Unobservable(f"Runtime origins for {command}: {error}")
 
@@ -261,7 +285,7 @@ class DevLaunchersPlugin(InstallationPlugin):
             return "not found", Unobservable(f"{name.value} was not found on PATH.")
         return command, self._observe(checkout, Path(command))
 
-    def _judge_path(self, checkout: Path, name: LauncherName) -> Verdict:
+    def _judge_path(self, checkout: Path, name: LauncherName) -> Verdict | Refuse:
         command, runtime = self._observe_path(checkout, name)
         verdict = judge(name, runtime)
         if isinstance(verdict, Inactive):

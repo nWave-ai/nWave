@@ -46,6 +46,10 @@ _FRAGMENTS = (
         "{{QUESTION_FORMAT_FRAGMENT}}",
         ("nWave", "templates", "question-format-fragment.md"),
     ),
+    (
+        "{{DISK_POLICY_FRAGMENT}}",
+        ("nWave", "templates", "disk-policy-fragment.md"),
+    ),
 )
 
 

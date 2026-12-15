@@ -11,11 +11,11 @@ disable-model-invocation: true
 
 Test units of behavior, not units of code. Acceptance tests validate business outcomes through public interfaces, decoupled from implementation.
 
-## Outside-In Double-Loop TDD
+## Scenario-First Development
 
-The acceptance-designer creates the outer loop of Outside-In TDD. Development starts from user perspective, drives inward.
+The acceptance-designer writes the scenarios that define "done". Development starts from the user perspective and drives inward. There is no double loop and no inner unit-test loop.
 
-**Outer loop (acceptance/BDD)**: Hours to days | User perspective, business language | Defines "done" | Scenarios describe user goals and observable outcomes, not internals | Failing outer-loop test is the starting signal for implementation
+**Scenario (acceptance/BDD)**: Hours to days | User perspective, business language | Defines "done" | Scenarios describe user goals and observable outcomes, not internals | A failing scenario is the starting signal for implementation | Run in memory through a public port, within the 10 ms budget
 
 **Ownership**: ATD authors the public oracle and required test supports. Managed crafters implement production against the approved immutable oracle and return oracle defects to ATD. Full-cycle test authoring applies only when the invocation owns it; routing belongs to `nw-tdd-methodology`.
 

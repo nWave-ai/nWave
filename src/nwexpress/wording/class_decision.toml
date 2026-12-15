@@ -1,0 +1,12 @@
+# The words of the refusal of a new packet that has no class decision at the review limit (nwexpress domain/class_decision.py).
+# The generator writes src/nwexpress/configuration/wording_class_decision.py from this file; edit this file, then run
+# `python -m nwexpress.infrastructure.generate_wording` and commit both.
+
+[reader]
+# The labels that nwcore's class_decision_words takes for a packet.
+subject = "packet"
+reader_place = "on the packet"
+lead = "after"
+
+[refusal]
+how = "state the decision and freeze the candidate again: {example}"

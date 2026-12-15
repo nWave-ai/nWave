@@ -43,9 +43,9 @@ Which producer could make the unsafe action unrepresentable — did the spec con
 
 ## Dimension 5: Language and Tone
 
-**Check**: No "CRITICAL:", "MANDATORY:", "ABSOLUTE" language | Direct statements ("Do X" not "You MUST X") | Affirmative phrasing ("Do Y" not "Don't do X") | Consistent terminology | No repetitive emphasis
+**Check**: Direct statements ("Do X" not "You MUST X") | Affirmative phrasing ("Do Y" not "Don't do X") | Consistent terminology | No repetitive emphasis
 
-**Severity**: Medium -- aggressive language causes overtriggering on Opus 4.6.
+**Severity**: Medium -- indirect or inconsistent wording causes misreads.
 
 ## Dimension 6: Examples Quality
 

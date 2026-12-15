@@ -1,0 +1,3 @@
+- Disk: scratch only in an ignored `.scratch/` folder in the lane or workspace; it goes with the lane once declared disposable.
+- Evidence is source in git, a receipt and a verdict; never a binary, a cache or a copy of a tree.
+- One owner per build directory. Detail: skill `nw-throughput`.

@@ -67,7 +67,7 @@ When `nw-solution-architect` self-reviews with these dimensions, they are an int
 ```yaml
 review_id: "arch_rev_{timestamp}"
 reviewer: "solution-architect-reviewer"
-artifact: "docs/product/architecture/brief.md, docs/product/architecture/adr-*.md"
+artifact: "architecture-brief.md, architecture-adr-*.md (kind product)"
 iteration: {1 or 2}
 
 strengths:

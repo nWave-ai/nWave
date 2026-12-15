@@ -29,26 +29,31 @@ import subprocess
 import sys
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
+
+    from nwave_ai.testrun.refusal import Refusal
 
 
 AVAILABLE = os.name == "posix" and hasattr(os, "wait4")
 _TIMED_OUT = object()
+# How often a watch is asked while a command runs: a breach is seen within this many seconds of its start.
+WATCH_POLL_SECONDS = 0.25
 
 
 @dataclass(frozen=True)
 class Ran:
-    """The command started and ended; ``stopped`` when the supervisor ended it."""
+    """The command started and ended; ``stopped`` when the supervisor ended it; ``breach`` is the refusal a watch gave."""
 
     status: int
     max_rss: int
     seconds: float
     stopped: bool
+    breach: Refusal | None = None
 
 
 @dataclass(frozen=True)
@@ -162,21 +167,31 @@ def _start(
 
 
 def run(
-    argv: tuple[str, ...], limit: float | None, **streams: object
+    argv: tuple[str, ...],
+    limit: float | None,
+    watch: Callable[[], Refusal | None] | None = None,
+    **streams: object,
 ) -> Ran | NotStarted | Lost:
     """Run ``argv`` under a supervisor, for at most ``limit`` seconds once it started.
 
-    ``streams`` are the working directory, the environment and the standard streams
-    of the command. Raises ``OSError`` when the supervisor itself cannot start.
+    ``watch``, when given, is asked every ``WATCH_POLL_SECONDS`` while the command runs and once after it ended; a
+    refusal it returns stops the command and is given back as ``Ran.breach``. ``streams`` are the working directory,
+    the environment and the standard streams of the command. Raises ``OSError`` when the supervisor itself cannot start.
     """
     supervisor, control, reports = _start(argv, streams)
     seen: list[Mapping[str, object]] = []
+    breach: Refusal | None = None
+    deadline: float | None = None
     try:
         report = reports.next(None)
         while isinstance(report, dict):
             seen.append(report)
-            report = reports.next(limit if "started" in report else None)
-            if report is _TIMED_OUT:
+            if "started" in report and limit is not None:
+                deadline = time.monotonic() + limit
+            report = _next_report(reports, deadline, watch)
+            if isinstance(report, _Breach):
+                breach = report.refusal
+            if isinstance(report, _Breach) or report is _TIMED_OUT:
                 control.release()
                 report = reports.next(None)
     finally:
@@ -188,7 +203,40 @@ def run(
         for document in seen:
             if "started" in document:
                 stop_group(int(document["started"]))
-    return outcome
+        return outcome
+    if breach is None and watch is not None:
+        breach = watch()
+    return replace(outcome, breach=breach) if breach is not None else outcome
+
+
+@dataclass(frozen=True)
+class _Breach:
+    """The watch asked for the command to stop, and why."""
+
+    refusal: Refusal
+
+
+def _next_report(
+    reports: _Reports,
+    deadline: float | None,
+    watch: Callable[[], Refusal | None] | None,
+) -> object:
+    """The next report; ``_TIMED_OUT`` at the deadline, a ``_Breach`` when the watch asks to stop the command."""
+    while True:
+        if deadline is None:
+            wait = None if watch is None else WATCH_POLL_SECONDS
+        else:
+            left = max(0.0, deadline - time.monotonic())
+            wait = left if watch is None else min(left, WATCH_POLL_SECONDS)
+        report = reports.next(wait)
+        if report is not _TIMED_OUT:
+            return report
+        if deadline is not None and time.monotonic() >= deadline:
+            return _TIMED_OUT
+        if watch is not None:
+            refusal = watch()
+            if refusal is not None:
+                return _Breach(refusal)
 
 
 def _supervise(control: int, report: int, argv: list[str]) -> None:

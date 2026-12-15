@@ -9,15 +9,16 @@ disable-model-invocation: true
 
 Run before authoring or binding an acceptance oracle.
 
-1. Read the value seed and only the durable product authorities it names:
-   vision, job, journey and KPI identities.
-2. Read the relevant architecture brief/ADRs, including reuse, route,
-   prefactoring, paradigm, targets, ports/boundaries, cross-layer laws,
-   residual stress decisions and test substrate.
-   For a multi-value feature read the relevant common authority plus the local
-   slice delta. If the public oracle needs a semantic decision neither states,
-   ask its owner only for that decision; adequate existing authority needs no
-   new ceremony, and you never write authority yourself.
+1. Start from the supplied block. It is the canonical handoff's projection for
+   your one slice, and it is your input and authority for that slice. Its items
+   that carry their text are complete: use them as the semantic input of the
+   oracle, and do not reopen a file for their text.
+2. Open a named product or architecture file (value seed, vision, job, journey,
+   KPI, brief or ADR) only for a semantic decision the block does not state, and
+   only for that decision. For a multi-value feature, the common authority and
+   the local slice delta are the files that may state it. If neither the block
+   nor the file states the decision, ask its owner and never write the authority
+   yourself.
 3. Read platform/environment authorities only when the delivery has an
    operational obligation.
 4. Reconcile contradictions by their durable owner. A contradiction blocks and is

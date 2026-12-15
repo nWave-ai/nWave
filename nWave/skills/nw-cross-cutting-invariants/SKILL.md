@@ -20,12 +20,12 @@ on another host.
 > skill; their absence-is-a-claim rule is deliberately inlined. Do not replace it with a dangling
 > pointer.
 
-| Phase | Load | Trigger |
+| Phase | Read | Trigger |
 |---|---|---|
 | Gate or construction design | this core | designing a gate, oracle, error surface, restriction, or a construction alternative |
-| Context residency | `nw-cross-cutting-context-residency` | choosing resident versus on-demand context, or repairing compensation prose |
-| Evidence and instrumentation | `nw-cross-cutting-evidence-instrumentation` | asserting from a measurement, demonstrating a check, or repairing a misleading instrument/count |
-| Input and data contracts | `nw-cross-cutting-input-data-contracts` | adding data, declaring inputs, choosing a join key, or diagnosing ambient reads |
+| Context residency | `~/.claude/skills/nw-cross-cutting-context-residency/SKILL.md` | choosing resident versus on-demand context, or repairing compensation prose |
+| Evidence and instrumentation | `~/.claude/skills/nw-cross-cutting-evidence-instrumentation/SKILL.md` | asserting from a measurement, demonstrating a check, or repairing a misleading instrument/count |
+| Input and data contracts | `~/.claude/skills/nw-cross-cutting-input-data-contracts/SKILL.md` | adding data, declaring inputs, choosing a join key, or diagnosing ambient reads |
 | Test time and test location | this core (`test:feedback-loop-budget`) | declaring test budgets, requesting a feature derogation, writing or reviewing a test, placing an infrastructure test, or a default CI suite over its ceiling |
 | Design simplicity | this core (`design:simplest-design-that-delivers`) | making or reviewing a design decision, receiving a new requirement or owner answer |
 

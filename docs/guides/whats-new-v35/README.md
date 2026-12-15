@@ -29,7 +29,7 @@ All three support two interaction modes: **Guide me** (interactive questions) or
 Features no longer produce ~26 documents in per-wave subdirectories. Instead:
 
 - **Product SSOT** (`docs/product/`) holds living documents that represent the current state of the product: vision, validated jobs, journeys, architecture, KPI contracts
-- **Feature Delta** (`docs/features/{id}/`) holds max 6 files describing what this feature changes
+- **Feature Delta** (one subfolder per feature id under the 3.x delta folder) holds max 6 files describing what this feature changes
 
 Each wave reads the SSOT, produces its delta, and updates the SSOT. Documents are never duplicated across features.
 

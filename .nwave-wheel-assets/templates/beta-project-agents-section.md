@@ -6,11 +6,15 @@ nWave is in **active development**.
 
 DISCUSS/DESIGN resolve only real gaps. Human authority decides genuine scope/trade-offs.
 
-Several lanes in parallel: skill `nw-swarm` (a host without skill loading reads its `SKILL.md` from the installed skills folder).
+Several lanes in parallel, nwdes or nwexpress, and thin vertical slices: skills `nw-swarm`, `nw-throughput`, `nw-product-value-slicing`. Express route: skill `nw-express` (a host without skill loading reads each `SKILL.md` from the installed skills folder).
+
+Upgrading this project to a newer nWave: `https://github.com/nWave-ai/nWave/blob/main/docs/guides/upgrading-a-project.md`.
 
 {{TOOL_BATCHING_FRAGMENT}}
 
 {{QUESTION_FORMAT_FRAGMENT}}
+
+{{DISK_POLICY_FRAGMENT}}
 
 ### Privacy — Non-Negotiable
 

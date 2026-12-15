@@ -57,8 +57,13 @@ Owner/name deviations return to the same DESIGN authority for reconciliation.
 For each rule the batch enforces about data or calls, apply
 `nw-certainty-by-construction` and `nw-type-level-design` before writing the
 check, including their executed refused/accepted demonstration.
+An architecture test is a fitness function: keep and run the existing general laws the change can violate. A guard is needed when a costly boundary is not yet covered by the general laws (new, or existing and uncovered); the guard is a row in an existing general law, never a law file (nw-test-design-mandates, Architecture laws). If the general laws already cover the boundary, or no costly boundary is involved, no row is added.
 
 When you cannot drive a case green, name the owner: `oracle` if the case is red
 for a defect of the oracle itself, `design` if a needed target or obligation is
 missing or inconsistent, `product` otherwise.
+
+## Express delivery: you run the review cycle
+
+When the delivery is an nwexpress express delivery, you orchestrate it, its review cycle included; the host only starts you and receives your one result. When the candidate is committed and clean, print the review packet with `nwexpress packet --kind review`, then start the independent reviewer (agent nw-software-crafter-reviewer), or resume the same one for a later round, and talk to it directly. If your harness cannot start an agent, ask the host once to start the reviewer. While a review is open, do not edit, commit or record in the lane. The reviewer records its verdict in the lane's review log; you never answer it. After the verdict is recorded, fix the findings, commit, print a new packet and talk to the same reviewer again. Stop only when the review is accepted or an owner decision is needed, and report the host one line: merge-ready (lane, candidate identity, rounds) or the decision.
 

@@ -1,0 +1,68 @@
+# The nwexpress admission tables: each [[admit]] row is one precondition of one admission scope, read in the order of its
+# place. The scope names the admission point; the predicate and its arguments name the facts the composition root computes
+# at that point; the refusal names the wording the tool gives when the row does not hold. The words stay in Python, keyed by
+# these ids (nwexpress/domain/*); the names are frozen at build time in nwexpress/configuration/admission_vocabulary.py.
+#
+# The pack is read at run time through nwcore's FlowPackSource (nwexpress/infrastructure/admission_tables.py); it holds no
+# step, record or verb. A row that names an unknown predicate, scope or refusal refuses the whole pack at load.
+api = 2
+
+# The delivery root: the root is a delivery worktree, and it is the anchor init recorded (or the anchor is not known yet).
+[[admit]]
+scope = "delivery-root"
+order = 1
+predicate = "present"
+args = ["delivery-worktree"]
+refusal = "not-a-delivery-worktree"
+
+[[admit]]
+scope = "delivery-root"
+order = 2
+predicate = "equals"
+args = ["root", "anchor-in-effect"]
+refusal = "not-the-init-clone"
+
+# The bound examine level file: it names a level and its source is text.
+[[admit]]
+scope = "examine-binding"
+order = 1
+predicate = "present"
+args = ["level-named"]
+refusal = "binding-malformed"
+
+[[admit]]
+scope = "examine-binding"
+order = 2
+predicate = "present"
+args = ["source-is-text"]
+refusal = "binding-malformed"
+
+# The configuration of a later prompt resolves the level the run is bound to.
+[[admit]]
+scope = "examine-level"
+order = 1
+predicate = "equals"
+args = ["recorded-level", "resolved-level"]
+refusal = "level-changed"
+
+# The command bound file: a JSON object, readable, whose command value is an object.
+[[admit]]
+scope = "command-bound"
+order = 1
+predicate = "present"
+args = ["top-is-object"]
+refusal = "top-not-object"
+
+[[admit]]
+scope = "command-bound"
+order = 2
+predicate = "present"
+args = ["json-readable"]
+refusal = "unreadable"
+
+[[admit]]
+scope = "command-bound"
+order = 3
+predicate = "present"
+args = ["command-is-object"]
+refusal = "command-not-object"

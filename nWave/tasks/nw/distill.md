@@ -19,7 +19,10 @@ invoke the role.
 
 Resolve the durable value and architecture authority needed for the selected
 outcome. Missing authority is `EVIDENCE_GAP`; do not reconstruct it from
-workflow history or request an intermediate handoff.
+workflow history or request a wave-to-wave handover document. The supplied
+canonical nwdes handoff is the designer's input.
+
+When the design record declares an event model, scenarios trace to its commands, events and read models by name (`nw-distill`).
 
 Use nwdes as the delivery route: generate the acceptance designer's current
 instructions and verb reference with `nwdes prompt`. The designer authors the

@@ -5,7 +5,7 @@ Use for evidence-driven research with source verification. Gathers knowledge fro
 **Wave:** Other
 **Model:** inherit
 **Max turns:** 45
-**Tools:** Read, Write, Edit, Glob, Grep, WebFetch, WebSearch, SendMessage
+**Tools:** Read, Write, Edit, Glob, Grep, Bash, WebFetch, WebSearch, SendMessage
 
 ## Commands
 

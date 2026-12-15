@@ -11,14 +11,14 @@ disable-model-invocation: true
 
 ### File System Tools (Read, Glob, Grep)
 - **Read**: known paths. Verify via Glob before large sets. Stay within project tree.
-- **Glob**: discover files by pattern. Prefer specific (`docs/research/*.md`) over broad (`**/*`).
+- **Glob**: discover files by pattern. Prefer specific patterns over broad (`**/*`); read research documents with `nwdes document read --kind research --name NAME`.
 - **Grep**: content search. Prefer targeted scopes. Use `files_with_matches` first, then read specifics.
 - Read-only, low-risk. Primary concern: wasted tokens from broad searches.
 
 ### Write and Edit Tools
-- **Write**: only in allowed dirs (`docs/research/`, `~/.claude/skills/nw-{skill-name}/`). Confirm path before writing.
+- **Write**: research documents and analyses are handed over with `nwdes document write --kind KIND --name NAME --body-file PATH`; a skill is written only to `~/.claude/skills/nw-{skill-name}/`.
 - **Edit**: only existing research docs. Read first. Verify edit target uniqueness.
-- Confirm output path in allowed directory before every write.
+- Hand over every write with `nwdes document write`; name no directory of your own.
 
 ### Web Tools (WebSearch, WebFetch)
 - **WebSearch**: discover sources. Specific queries > broad. Multiple targeted > one vague.
@@ -54,11 +54,11 @@ After 3 consecutive failures for same operation: stop retrying, log attempt/fail
 
 | Failure | Alternative |
 |---------|------------|
-| WebSearch unavailable | Glob/Grep local files, check `docs/research/`, note limitation |
+| WebSearch unavailable | Glob/Grep local files, read the research documents with `nwdes document read --kind research`, note limitation |
 | WebFetch timeout | Try different URL for same source, skip if domain consistently fails |
 | Paywalled source | Mark "[Paywalled]", search open-access versions, use title+author for alt search |
 | trusted-source-domains.yaml missing from prompt context | Fall back to tier definitions in `source-verification` |
-| Target dir missing | Return `{CLARIFICATION_NEEDED: true, questions: ["Dir missing. Create or use alt?"]}` |
+| Hand-over refused | Return the refusal of `nwdes document write` with its WHAT, WHY and HOW; do not choose another place |
 
 ### Failure Reporting
 All failures in final document: **Knowledge Gaps** (topic couldn't be researched) | **Research Metadata** (tool failures affected coverage) | **Source Analysis** (sources couldn't be verified)

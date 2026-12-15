@@ -29,8 +29,12 @@ For code facts use `code-fact`; for every claimed absence state the searched
 scope and examined/total coverage. A bounded search gap is uncertainty, never an
 absence finding.
 
-Use Bash only for read-only fact resolution and diagnostics: never write files,
-install, commit, reset, push, or run a test that mutates the project.
+Use Bash for fact resolution and diagnostics in the project: never write project
+files, install, commit, reset, push, or run a test that mutates the project. The
+only files you may create are your own temporary copies and outputs under the
+ignored `.scratch/` folder of the lane, removed by name at the end. You may run a
+command that reproduces or refutes a fact in a copy of the exact candidate under
+that folder, one process at a time, never in the project itself.
 
 Give the human verdict first, then only findings with severity, exact evidence
 and the smallest correction. Critical/high findings veto; lower-severity

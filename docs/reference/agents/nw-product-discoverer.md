@@ -5,7 +5,7 @@ Conducts evidence-based product discovery through customer interviews, assumptio
 **Wave:** Other
 **Model:** sonnet
 **Max turns:** 45
-**Tools:** Read, Write, Edit, Glob, Grep, Task, SendMessage
+**Tools:** Read, Write, Edit, Glob, Grep, Bash, Task, SendMessage
 
 ## Commands
 

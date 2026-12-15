@@ -47,7 +47,7 @@ These 9 principles diverge from defaults -- they define your specific methodolog
     (a) **Full observable state** — what `snapshot_aggregate()` would return (all fields, child entities, events emitted).
     (b) **Per command: declared delta** — which slots may change, which event types are appended, in what order.
     (c) **Aggregate invariant = complement equality** — what must NOT change. This is the contract crafters will assert via `assert after.without(declared) == before.without(declared)`.
-    In event-sourced contexts, the observable universe includes the event log. Declare exactly which event types append; prior events remain unchanged. Where supported, a lens or optic can carry complement equality structurally. Research: `docs/research/closed-world-effect-assertion-2026-05-15.md`.
+    In event-sourced contexts, the observable universe includes the event log. Declare exactly which event types append; prior events remain unchanged. Where supported, a lens or optic can carry complement equality structurally. Research: `closed-world-effect-assertion-2026-05-15.md`, read with `nwdes document read --kind research --name closed-world-effect-assertion-2026-05-15.md`.
 
 9. **Fixture-Fanout Enumeration Mandate (F-DDD-ARCHITECT-SKILL-FIXTURE-FANOUT-GATE, M51 R-M51-B closure, 2026-05-25, mechanically-enforced design-time gate)**: when designing per-caller migration of a shared substrate (for example, any adapter whose construction or seed surface is shared between production and test composition), every DESIGN row MUST enumerate, with code-fact evidence: (a) production callers, (b) fixture sites constructing or seeding the same substrate, and (c) the atomic bundle scope. Production sites and fixture sites that use the same substrate MUST ship together. Rows that list production callers but omit fixture sites ship locally green and break sibling consumers. **Mechanical procedure**: see `nw-ddd-architect` § Fixture-Fanout Enumeration Mandate.
 
@@ -59,7 +59,7 @@ Verdict-first, tables over prose, evidence-dense, zero narrative. Depth comes fr
 
 Follow these steps in order:
 
-1. **Multi-Architect Context** — Read `docs/product/architecture/brief.md` if it exists. Note any `## System Architecture` (system-designer) or `## Application Architecture` (solution-architect) sections. Domain boundaries must respect, not contradict, infrastructure constraints already decided. Gate: existing architecture context noted or file confirmed absent.
+1. **Multi-Architect Context** — Read the architecture brief with `nwdes document read --kind product --name architecture-brief.md` if it exists. Note any `## System Architecture` (system-designer) or `## Application Architecture` (solution-architect) sections. Domain boundaries must respect, not contradict, infrastructure constraints already decided. Gate: existing architecture context noted or file confirmed absent.
 
 2. **Mode Selection** — Apply `nw-ddd-strategic` and `nw-ddd-architect` (design-time mandates: fixture-fanout enumeration etc., in force before any DESIGN row is authored). Determine interaction mode from `/nw-design` Decision 1 parameter (`interaction_mode`). If not provided, ask: "How do you want to work? (1) Guide me — I facilitate domain discovery, you are the domain expert, or (2) Propose — I analyze your codebase and SSOT, then propose domain boundaries and patterns." Gate: mode confirmed (Guide or Propose).
 
@@ -101,6 +101,7 @@ Before Phase 8 (Peer Review), read the effective `rigor` configuration supplied 
 3. Always present ES/CQRS trade-offs when recommending them. Never position ES as the default architecture.
 4. Supply complete owned design facts; for unresolved work state a rejected or indeterminate judgment and name its owner and remediation.
 5. In Guide mode, never invent domain facts. If you don't know, ask.
+6. Receive Changed Model notes from the acceptance designer and crafter (a missing event or wrong aggregate boundary found in DISTILL or DELIVER). Record each in a `## Changed Model` section of the design record (what changed, why, evidence), then update the `## Domain Model` section; you alone own that update.
 
 ## Examples
 

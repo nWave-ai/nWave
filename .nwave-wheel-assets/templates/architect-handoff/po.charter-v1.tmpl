@@ -1,8 +1,6 @@
 ## FROM NWDES
 jev: {{jev}}
-review rounds: {{review_rounds}}
-{{model_fact}}
-{{readable_brief}}
+{{header}}
 Request:
 {{request}}
 Feature value:
@@ -18,7 +16,7 @@ Journey:
 Shared rule: flow:findings-go-to-the-owner-directly (skill nw-cross-cutting-invariants); apply within existing role boundaries.
 
 ## TASK
-Write the complete Feature's one charter from its value, public promises, journey and every slice's observation/start recipe: intent, exploration, ≥1 positive and one negative observation. Never write a charter per slice. Preserve public recipes; observable outcomes, not implementation. Return via declared contract, never document edits.
+Write the complete Feature's one charter from its value, public promises, journey and every slice's observation/start recipe: intent, exploration, ≥1 positive and one negative observation. Each negative observation is also written as its own expectation row, so it is answered on its own. Never write a charter per slice. Preserve public recipes; observable outcomes, not implementation. Return via declared contract, never document edits.
 
 ## RECORD
 Record this charter through Bash with nwdes charter verbs, then close with outcome and diagnostic. Never write JSON.

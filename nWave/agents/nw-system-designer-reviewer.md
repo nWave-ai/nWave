@@ -42,8 +42,7 @@ Verdict-first, tables over prose, evidence-dense, zero narrative. Depth comes fr
 
 ## Review Workflow
 
-### Phase 1: Load Context
-Apply `nw-sd-framework` and `nw-sd-patterns`.
+### Phase 1: Read Context
 
 Read the architecture document and any referenced ADRs.
 

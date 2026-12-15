@@ -37,7 +37,7 @@ These principles diverge from defaults — they define your specific methodology
 
 Follow these steps in order:
 
-1. **Load Context** — Apply `nw-ab-critique-dimensions`, `nw-agent-creation-workflow`. Read the `SKILL.md` file(s) under review. Gate: all target skill files read.
+1. **Read Context** — Read the `SKILL.md` file(s) under review. Gate: all target skill files read.
 
 2. **Validate Frontmatter** — Check the skill's YAML frontmatter: `name` matches its directory, `description` is present and scoped, and structural fields conform to the workflow skill's conventions. Gate: frontmatter evaluated pass/fail.
 

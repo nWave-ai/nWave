@@ -28,7 +28,7 @@ candidate strategies exist.**
 | Domain is novel and "correct" structure is unknown | YES |
 
 Speculative dispatch is orthogonal to TDD stages — it applies at any phase
-(RED unit-test authoring, GREEN, COMMIT under the 3-phase canon per ADR-025;
+(RED scenario authoring, GREEN, COMMIT under the 3-phase canon per ADR-025;
 or RED_UNIT, GREEN, COMMIT under the legacy 5-phase contract) where ambiguity
 is genuine and 3 candidates are feasible within the time budget.
 
@@ -154,7 +154,7 @@ genuine implementation choice exists:
 
 | Stage (3-phase canon / legacy 5-phase) | Application |
 |----------------------------------------|------------|
-| RED (unit-test authoring) / RED_UNIT | Competing test decompositions (example-based vs property, flat vs parametrised). |
+| RED (scenario authoring) / RED_UNIT | Competing test decompositions (example-based vs property, flat vs parametrised). |
 | GREEN | Competing implementations of a non-trivial function. |
 | COMMIT | Competing refactor strategies (extract method vs extract module vs inline). |
 

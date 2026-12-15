@@ -15,7 +15,7 @@ below are not universal gates. Use the role-owned platform assessment in
 `nw-typesafe-system-one`; local verified reasons and distinct real observations
 decide findings, and scalar scores never compensate blockers.
 
-Load `nw-cross-cutting-invariants` and apply `flow:findings-go-to-the-owner-directly` when exchanging findings or questions between roles.
+Read `~/.claude/skills/nw-cross-cutting-invariants/SKILL.md` and apply `flow:findings-go-to-the-owner-directly` when exchanging findings or questions between roles.
 
 ## Critique Dimension 1: Handoff adequacy
 

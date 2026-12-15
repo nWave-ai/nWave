@@ -19,14 +19,14 @@ user-invocable: false
 - There is no separate oracle review beyond the independent approval of each public oracle before craft, an artifact-quality check of that oracle alone; no per-slice charter.
 - Prose-only change: a change whose every target is a Markdown or template prose asset is recorded as a prose-only slice: `nwdes slice set` with its targets and promise references and none of `--oracle`, `--stimulus`, `--expected`, `--falsifier`, `--command` or `--support`. nwdes records its acceptance as `NotTested` with reason `prose, verified by EXAMINE`; no acceptance designer is run for it, and EXAMINE plus the whole-candidate review verify it.
 - Never couple prose to tests: never write a test that pins the wording of a prose target. Exact public text is pinned only for a machine contract of a shipped surface (schema, table grammar, CLI output format, parse rule), per `nw-test-design-mandates` (3.7, pin no prose).
-- Run a separate design review only when a shared decision or ADR changes, as nwdes delta computes; otherwise no separate design review is needed. Its bundle: save the delta text with nwdes delta --previous P --new H, then run nwdes prompt --role nw-solution-architect-reviewer --handoff H --diff DELTA --root-context DESIGN_FILES; the bundle records its verdicts with nwdes review --subject design verbs.
+- Run a separate design review only when a shared decision or ADR changes, as nwdes delta computes; otherwise no separate design review is needed. Its bundle: save the delta text with nwdes delta --previous P --new H, then run nwdes prompt --role nw-solution-architect-reviewer --handoff H --diff DELTA --root-context DESIGN_FILES; the bundle records its verdicts with nwdes review observation add --subject design and closes with nwdes review close --subject design.
 - Review scopes: Embedded refinement review of a GREEN slice is optional feedback that reduces risk; build it with --diff from the slice's base commit and --slice S<n>, and record it with --subject slice --slice S<n>. The one required review is a fresh independent whole-candidate review after all slices are built, recorded with --subject candidate; it never consults embedded review records, and an embedded approval never counts as it. One source-blind EXAMINE judges the complete Feature, never an individual slice; the examiner never receives producer discussions or embedded findings and returns its verdicts once on the assembled candidate revision before integrate. The independent approval of each oracle before craft stays.
-- Smaller slices: Use one slice by default when one behaviour suffices; each slice delivers one observable behaviour a reviewer judges in one short pass. A feature has at most 5 slices, and the CLI refuses a sixth product slice of one feature (`PartInvalid: product.slices`, from `nwdes product slice add` and from `nwdes slice set` that creates a slice); its HOW returns the request as separate features of one epic. Tell the human before recording a request that needs more than five slices, propose the split as a proposal the human decides, and never trim the request silently to fit. An existing handoff that already holds more than five slices keeps reading, printing and closing. The first slice is the one walking skeleton and every later slice extends it with explicit dependencies. The Request keeps its whole value and shared design. A technical layer or mocked interaction is not a slice.
+- Smaller slices: Use one slice by default when one behaviour suffices; each slice delivers one observable behaviour a reviewer judges in one short pass. `nwdes product slice add` records each slice and prints only its record line. Tell the human before recording a slice a reviewer cannot judge in one short pass, propose its split as a proposal the human decides, and never trim the request silently to fit. The first slice is the one walking skeleton and every later slice extends it with explicit dependencies. The Request keeps its whole value and shared design. A technical layer or mocked interaction is not a slice.
 - Start a slice once the slices it declares as dependencies are GREEN. Independent slices may proceed in parallel, but a slice's review judges only its own declared paths (oracle, supports, targets): in one shared checkout, parallel slices close their own reviews only while their declared paths are disjoint, and a slice whose tests import another slice's uncommitted files needs its own lane. An uncommitted change outside a slice's declared paths does not block its review; a commit landing between observation and close moves HEAD and refuses the close, so observe again. A declared directory, absolute or backslash path, symlink, path under a symlinked directory, or git-ignored path refuses the review with UnprovableScope. The whole-candidate review requires every slice committed and the scope clean. Keep every test file collectable.
 - Code facts: read nw-code-analysis-port and use code-fact first for callers, readers, file atoms and never-wired paths; use Read or Grep only where it cannot answer, including indeterminate, and identify fallback facts.
 - Jev: use nw-typesafe-system-one only when authorized and available, after mechanical code facts; its advice is not a verdict. Otherwise record typesafe: unavailable and continue locally.
 - If an installed role cannot run, stop with its cause. Only human authorization permits the host's default agent to run the exact generated role prompt and verb contract instead; report that substitution, never do the role's work yourself.
-- Review evidence: Each verification has one owner. Each review's responsible reviewer owns selection and sufficiency of the touched-file selected tests for its declared phase scope; the final reviewer alone owns the assembled whole-candidate scope. It reuses a complete applicable native result (host, CI or the normal commit hook) whose source, test, argv and runtime inputs are unchanged, citing its original operator and run; it executes only missing or affected checks, once, and records argv, exit status, stdout and stderr of each run it executes with nwdes review observation add. Reuse never waives a check. nwdes never selects or runs tests, and the root never runs a duplicate readiness round. Scope: oracle/support files since slice base for oracle review; slice files since slice base for embedded review; assembled candidate files since feature base for final review; design files named in root-context for design review only when a shared decision or ADR changes. Missing touched-file observations, host observations not run, or failing selected tests are findings. NotTested is not a waiver: absence of pytest does not remove an assigned observation. Immutable evidence named by the packet is readable by the reviewer before assessment; sealed examiner or private producer evidence stays closed.
+- Review evidence: Each verification has one owner. Each review's responsible reviewer owns selection and sufficiency of the touched-file selected tests for its declared phase scope; the final reviewer alone owns the assembled whole-candidate scope. It reuses a complete applicable native result (host or CI) whose source, test, argv and runtime inputs are unchanged, citing its original operator and run; it executes only missing or affected checks, once, and records argv, exit status, stdout and stderr of each run it executes with nwdes review observation add. Reuse never waives a check. nwdes never selects or runs tests, and the root never runs a duplicate readiness round. Scope: oracle/support files since slice base for oracle review; slice files since slice base for embedded review; assembled candidate files since feature base for final review; design files named in root-context for design review only when a shared decision or ADR changes. Missing touched-file observations, host observations not run, or failing selected tests are findings. NotTested is not a waiver: absence of pytest does not remove an assigned observation. Immutable evidence named by the packet is readable by the reviewer before assessment; sealed examiner or private producer evidence stays closed.
 - Oracle and RED: Before craft, require a public, constructible oracle with its observed semantic RED for the agreed missing behavior, not completed implementation GREEN or future live delivery. Tested identifies executable coverage, not a claim that execution passed. Root dispatches the crafter once that oracle is approved and its RED is recorded.
 - Findings and rebuild: Only defects invalidating the current phase block its work. Accepted review may retain non-blocking findings with their owner, remedy and affected phase; unresolved promised outcomes still block completion. The root rebuilds only the bundles nwdes delta lists AFFECTED, without a full handoff pass.
 - Wave completion is not invocation completion: one role's close receipt closes
@@ -92,7 +92,7 @@ No prompt recipe or packet accepts --observation or --observation-file: SelfGath
    ```sh
    cd "$LANE"
    nwdes feature new --feature search --request Search --size M --value Find
-   H="$LANE/docs/feature/search/handoff.json"
+   H="<handoff path printed by nwdes feature new>"
    ```
 
 3. Write root product facts and promises.
@@ -122,7 +122,7 @@ No prompt recipe or packet accepts --observation or --observation-file: SelfGath
 
    Build the expectations prompt from public product facts before any oracle authoring. The examiner records rows with nwdes expectations row add and nwdes expectations close, then leaves its published files for the orchestrator to commit. E1 stands for actual fixed expectation ids; cover them all. Revise only through nwdes expectations open --from-current and nwdes expectations close --revise, never to fit implementation.
 
-   Each row states its lacuna with `--lacuna TEXT`: what the oracle of its promise does not see. A new or changed row without one is refused (`EmptyLacuna`). Fixed rows are append-only: a revision that changes or omits a published row is refused (`RowRewritten`), except that a row whose current verdict is `unmet` with class `expectation_defect` may leave the set. An owner waives an unmet `observation_gap` row without changing it: open the set with `--from-current`, record `nwdes expectations waiver add --row E2 --by NAME --reason TEXT --coverage TEXT`, close with `--revise`, then examine again; `waiver remove --row E2` withdraws it. `--blocking no` marks an advisory row, `--isolated yes` a row that runs apart, `--needs TEXT` what it requires.
+   Each row states its lacuna with `--lacuna TEXT`: what the oracle of its promise does not see. A new or changed row without one is refused (`EmptyLacuna`). Fixed rows are append-only: a revision that changes or omits a published row is refused (`RowRewritten`), except that a row whose current verdict is `unmet` with class `expectation_defect` may leave the set. An owner waives an unmet `observation_gap` row without changing it: open the set with `--from-current`, record `nwdes expectations waiver add --row E2 --by NAME --reason TEXT --coverage TEXT`, close with `--revise`, then examine again; `waiver remove --row E2` withdraws it. `--blocking no` marks an advisory row, `--isolated yes` a row that runs apart.
 
    ```sh
    nwdes prompt --role nw-user-examiner --task expectations --handoff "$H"
@@ -132,7 +132,7 @@ No prompt recipe or packet accepts --observation or --observation-file: SelfGath
 
    Build the acceptance-designer bundle for S1 with its promises and public oracle. The acceptance designer writes the oracle and named supports, not production, records coverage with nwdes acceptance row add and nwdes acceptance close, and leaves its files for the orchestrator to commit when it chooses. The oracle then receives independent acceptance-oracle approval before craft begins; that approval is current and not a separate oracle review phase. Repeat this per-slice stage for each designed slice, before the declared commands, crafter, GREEN, whole-candidate review and examine.
 
-   For each test, record with --still-passes-if the nearest plausible wrong behaviour it would still accept, and tighten the test when that behaviour violates its promise.
+   Where a test could still accept a wrong behaviour, record it with --still-passes-if; the statement is optional.
 
    Author the oracle while the focused baseline is gathered, reusing pertinent known observations. Do not hold authoring behind a broad readiness pass. A constructible oracle with semantic missing-behavior RED can be approved before implementation GREEN or future native delivery; those remain completion obligations.
 
@@ -160,14 +160,16 @@ No prompt recipe or packet accepts --observation or --observation-file: SelfGath
 
    ```sh
    nwdes review observation add --feature search --subject slice --slice S1 --text-file "$OUT/reviewer-run.txt"
-   nwdes review close --feature search --subject slice --slice S1 --outcome accepted --diagnostic "Embedded findings confirmed"
+   # Once per question id the prompt printed for this slice: replace ID with it, yes with your answer (yes, no or not-judged) and L with the PATH:LINE it rests on. A no also takes --expected and --observed; a not-judged takes --reason. Answer every printed question before the close.
+   nwdes review answer set --feature search --subject slice --slice S1 --question ID --answer yes --locator L
+   nwdes review close --feature search --subject slice --slice S1 --diagnostic "Embedded findings confirmed"
    ```
 
 8. Run one fresh independent final whole-candidate review.
 
    After all slices are GREEN, the orchestrator commits them when it chooses and the root composes the candidate at trunk. Retain printed EXPECTED and CANDIDATE identities; verify again if composition changed it. Capture its whole diff from the feature base, including approved oracles and supports, in $OUT/candidate.diff. The final reviewer owns selection and sufficiency of its tests on that clean committed candidate, under the verification rule below. Route findings to their owner.
 
-   Verification has one owner per check. The final reviewer owns selection and sufficiency of the touched-file selected tests over actual tracked and untracked files since the feature base. It reuses a complete applicable native result (host, CI or the normal commit hook) whose source, test, argv and runtime inputs are unchanged, citing its original operator and run; it executes only missing or affected checks, once, and records each run it executes with nwdes review observation add. nwdes never selects or runs tests. Reuse never waives a check. Host-owned live native observations are recorded separately as host evidence. A documentation, authority or review-record commit alone is not a rerun trigger. An absent selector or an empty selection is a result to record, not a waiver. Never pick tests from memory. Missing touched-file observations, host observations not run, or failing selected tests are findings.
+   Verification has one owner per check. The final reviewer owns selection and sufficiency of the touched-file selected tests over actual tracked and untracked files since the feature base. It reuses a complete applicable native result (host or CI) whose source, test, argv and runtime inputs are unchanged, citing its original operator and run; it executes only missing or affected checks, once, and records each run it executes with nwdes review observation add. nwdes never selects or runs tests. Reuse never waives a check. Host-owned live native observations are recorded separately as host evidence. A documentation, authority or review-record commit alone is not a rerun trigger. An absent selector or an empty selection is a result to record, not a waiver. Never pick tests from memory. Missing touched-file observations, host observations not run, or failing selected tests are findings.
 
    ```sh
    nwdes lane compose --feature search
@@ -178,7 +180,9 @@ No prompt recipe or packet accepts --observation or --observation-file: SelfGath
 
    ```sh
    nwdes review observation add --feature search --subject candidate --text-file "$OUT/reviewer-run.txt"
-   nwdes review close --feature search --subject candidate --outcome accepted --diagnostic "Whole candidate reviewed"
+   # Once per question id the prompt printed for the candidate: replace ID with it, yes with your answer (yes, no or not-judged) and L with the PATH:LINE it rests on. A no also takes --expected and --observed; a not-judged takes --reason. Answer every printed question before the close.
+   nwdes review answer set --feature search --subject candidate --question ID --answer yes --locator L
+   nwdes review close --feature search --subject candidate --diagnostic "Whole candidate reviewed"
    ```
 
 9. Obtain the examiner verdicts.
@@ -218,7 +222,7 @@ For a single understood defect, use this route; the root supplies the product an
    ```sh
    cd "$LANE"
    nwdes feature new --feature search --request Search --size M --value Find
-   H="$LANE/docs/feature/search/handoff.json"
+   H="<handoff path printed by nwdes feature new>"
    ```
 
 3. Write the bugfix slice and its promise.
@@ -241,7 +245,7 @@ For a single understood defect, use this route; the root supplies the product an
 
    Build the acceptance-designer bundle for S1 with its promises and public oracle. The acceptance designer writes the oracle and named supports, not production, records coverage with nwdes acceptance row add and nwdes acceptance close, and leaves its files for the orchestrator to commit when it chooses. The oracle then receives independent acceptance-oracle approval before craft begins; that approval is current and not a separate oracle review phase. Repeat this per-slice stage for each designed slice, before the declared commands, crafter, GREEN, whole-candidate review and examine.
 
-   For each test, record with --still-passes-if the nearest plausible wrong behaviour it would still accept, and tighten the test when that behaviour violates its promise.
+   Where a test could still accept a wrong behaviour, record it with --still-passes-if; the statement is optional.
 
    Author the oracle while the focused baseline is gathered, reusing pertinent known observations. Do not hold authoring behind a broad readiness pass. A constructible oracle with semantic missing-behavior RED can be approved before implementation GREEN or future native delivery; those remain completion obligations.
 
@@ -273,14 +277,16 @@ For a single understood defect, use this route; the root supplies the product an
 
    ```sh
    nwdes review observation add --feature search --subject slice --slice S1 --text-file "$OUT/reviewer-run.txt"
-   nwdes review close --feature search --subject slice --slice S1 --outcome accepted --diagnostic "Embedded findings confirmed"
+   # Once per question id the prompt printed for this slice: replace ID with it, yes with your answer (yes, no or not-judged) and L with the PATH:LINE it rests on. A no also takes --expected and --observed; a not-judged takes --reason. Answer every printed question before the close.
+   nwdes review answer set --feature search --subject slice --slice S1 --question ID --answer yes --locator L
+   nwdes review close --feature search --subject slice --slice S1 --diagnostic "Embedded findings confirmed"
    ```
 
 8. Run one fresh independent final whole-candidate review.
 
    Commit deliberately and capture the whole candidate diff, including approved oracles and supports, in $OUT/candidate.diff. The final reviewer owns selection and sufficiency of its tests on that clean committed candidate, under the verification rule below.
 
-   Verification has one owner per check. The final reviewer owns selection and sufficiency of the touched-file selected tests over actual tracked and untracked files since the feature base. It reuses a complete applicable native result (host, CI or the normal commit hook) whose source, test, argv and runtime inputs are unchanged, citing its original operator and run; it executes only missing or affected checks, once, and records each run it executes with nwdes review observation add. nwdes never selects or runs tests. Reuse never waives a check. The host owns the live RED and GREEN observations of declared commands, recorded separately as host evidence, and the root does not repeat them. A documentation, authority or review-record commit alone is not a rerun trigger. An absent selector or an empty selection is a result to record, not a waiver. Never pick tests from memory. Missing observations, host observations not run, or failing selected tests are findings.
+   Verification has one owner per check. The final reviewer owns selection and sufficiency of the touched-file selected tests over actual tracked and untracked files since the feature base. It reuses a complete applicable native result (host or CI) whose source, test, argv and runtime inputs are unchanged, citing its original operator and run; it executes only missing or affected checks, once, and records each run it executes with nwdes review observation add. nwdes never selects or runs tests. Reuse never waives a check. The host owns the live RED and GREEN observations of declared commands, recorded separately as host evidence, and the root does not repeat them. A documentation, authority or review-record commit alone is not a rerun trigger. An absent selector or an empty selection is a result to record, not a waiver. Never pick tests from memory. Missing observations, host observations not run, or failing selected tests are findings.
 
    ```sh
    nwdes prompt --role nw-software-crafter-reviewer --handoff "$H" --diff "$OUT/candidate.diff" --commit HEAD
@@ -290,7 +296,9 @@ For a single understood defect, use this route; the root supplies the product an
 
    ```sh
    nwdes review observation add --feature search --subject candidate --text-file "$OUT/reviewer-run.txt"
-   nwdes review close --feature search --subject candidate --outcome accepted --diagnostic "Whole candidate reviewed"
+   # Once per question id the prompt printed for the candidate: replace ID with it, yes with your answer (yes, no or not-judged) and L with the PATH:LINE it rests on. A no also takes --expected and --observed; a not-judged takes --reason. Answer every printed question before the close.
+   nwdes review answer set --feature search --subject candidate --question ID --answer yes --locator L
+   nwdes review close --feature search --subject candidate --diagnostic "Whole candidate reviewed"
    ```
 
 9. Obtain the examiner verdicts.
@@ -311,7 +319,7 @@ This manually maintained skill is the workflow authority for the route above; it
 
 ## Test-time strategy
 
-Default budgets need no statement or measurement in a design. Timing evidence is required only when a test reaches half its budget or a derogation is requested; then retain nine sequential runs, median and maximum. The default CI suite stays within 300 s unless an Accepted repository ADR changes the ceiling or a human explicitly overrides one run. Only a human grants extra time or an infrastructure suite through the feature's Accepted derogation ADR; never a per-test permission. Keep a fast pure-core projection of each law in the default suite, use reliable test-impact selection locally, and split an over-budget component rather than hide it. Real adapter fault injection belongs only in that feature's granted infrastructure suite.
+Default budgets need no statement or measurement in a design. Timing evidence is required only when a test reaches half its budget or a derogation is requested; then retain the measurement. The default CI suite stays within 300 s unless an Accepted repository ADR changes the ceiling or a human explicitly overrides one run. Only a human grants extra time or an infrastructure suite through the feature's Accepted derogation ADR; never a per-test permission. Keep a fast pure-core projection of each law in the default suite, use reliable test-impact selection locally, and split an over-budget component rather than hide it. Real adapter fault injection belongs only in that feature's granted infrastructure suite.
 
 ## After the run
 

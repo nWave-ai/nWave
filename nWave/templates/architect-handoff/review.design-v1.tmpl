@@ -2,11 +2,7 @@
 Feature: {{feature}}
 working directory: {{repo_root}}
 jev: {{jev}}
-review rounds: {{review_rounds}}
-{{model_fact}}
-{{readable_brief}}
-known baseline failures:
-{{baseline_failures}}
+{{header}}
 Request:
 {{request}}
 Paradigm: {{paradigm}}
@@ -21,12 +17,16 @@ Delta (nwdes delta between the previous and the current handoff; a changed share
 Shared rule: flow:findings-go-to-the-owner-directly (skill nw-cross-cutting-invariants); apply within existing role boundaries.
 
 ## TASK
-Read and write only under the working directory. Judge the changed shared decision or ADR named in the delta against the request and the design files in FROM THE ROOT. Separate evidence gaps from defects; each finding names its location, its obligation and its remedy, and its owner is design. A finding names a defect against an approved obligation or an applicable rule; a new outcome, constraint or completion condition is advice for the user, not a blocking finding, and an earlier agent record is no evidence the user approved it (`scope:proposal-is-not-an-obligation-until-the-user-accepts`, skill nw-cross-cutting-invariants).
+Read and write only under the working directory. The subject is the changed shared decision or ADR named in the delta, read against the request and the design files in FROM THE ROOT. Separate evidence gaps from defects; each finding names its location, its obligation and its remedy, and its owner is design. A finding names a defect against an approved obligation or an applicable rule; a new outcome, constraint or completion condition is advice for the user, not a blocking finding, and an earlier agent record is no evidence the user approved it (`scope:proposal-is-not-an-obligation-until-the-user-accepts`, skill nw-cross-cutting-invariants).
+Answer each question below; a no is a finding against that question. Record every answer with nwdes review answer set --subject design --question ID --answer yes|no|not-judged --locator L. A no adds --expected T --observed T; a not-judged adds --reason T. A second answer to an id replaces the first. Example: nwdes review answer set --subject design --question ID --answer no --locator ADR-000.md:12 --expected "the decision names one owner" --observed "two owners are named".
+{{request_size}}
+{{questions_architecture}}
 Anything else, however true, is a note in the summary, not a finding.
-Record the review for the whole feature: it has no slice. Use nwdes review observation add, nwdes review finding add and nwdes review close with --subject design.
+A no answer is the finding: it names its question, its locator, the expected and the observed behaviour, and a red command when the question claims wrong behaviour. A defect outside the printed questions is a note: record it with nwdes review note add --subject design --what T --why T --how T --locator L; a note never blocks. Only a danger-floor defect (data loss or corruption, a wrong result without a signal, a security defect) blocks: record it with nwdes review finding add --subject design --observation R<n> --floor loss|silent-wrong|security --what T --why T --how T --locator L --owner O, citing an observation this review recorded.
+Record the review for the whole feature: it has no slice. Use nwdes review observation add, nwdes review answer set and nwdes review close with --subject design.
 
 ## RECORD
-Record observations and findings, then close accepted or rejected with --subject design. Missing evidence refuses close. Keep every finding's owner and remedy. No continuation.
+Record observations and answers, then close with --subject design without --outcome: nwdes derives accepted or rejected from the answers. A missing or not-judged binding answer and missing evidence refuse close. Keep every no answer's question, locator and remedy. No continuation.
 
 ## FROM THE ROOT (verbatim)
 {{root_input}}

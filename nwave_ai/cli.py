@@ -1434,6 +1434,246 @@ def _resolve_installer() -> tuple[list[str], str] | None:
     return None
 
 
+def _print_plugin_defects(refusal) -> None:
+    """Prints every defect of a refused plugin load, each as one WHAT, WHY and HOW line."""
+    from nwexpress.domain.plugin_check.shown_name import shown_defect
+
+    for defect in refusal.defects:
+        shown = shown_defect(defect)
+        print(
+            f"WHAT: {shown.what}. WHY: {shown.why}. HOW: {shown.how}",
+            file=sys.stderr,
+        )
+
+
+def _switch_plugin(sub: str, args: list[str]) -> int:
+    """Subcommand: put a locked plugin in effect (enable) or out of effect (disable) for the current project."""
+    from pathlib import Path
+
+    from nwexpress.domain.refusal import Refusal
+    from nwexpress.infrastructure.plugins.plugin_folder import read_plugins
+    from nwexpress.infrastructure.plugins.plugin_folder_refusal import (
+        PluginFolderRefusal,
+    )
+    from nwexpress.infrastructure.plugins.plugins_in_effect import switch
+
+    if not args:
+        print(
+            f"WHAT: the plugin name is missing. WHY: {sub} switches one named locked plugin "
+            f"for this project. HOW: nwave-ai plugin {sub} <name>, with a plugin name from nwave-ai plugin status.",
+            file=sys.stderr,
+        )
+        return 1
+    name = args[0]
+    try:
+        names = [plugin.name for plugin in read_plugins(Path.cwd(), Path.home())]
+    except PluginFolderRefusal as refusal:
+        _print_plugin_defects(refusal)
+        return 1
+    if name not in names:
+        add = (
+            "nwave-ai plugin add nWave-ai/nwave-refactor-flow COMMIT"
+            if name == "refactor-flow"
+            else "nwave-ai plugin add REPOSITORY COMMIT"
+        )
+        how = (
+            f"use one of: {', '.join(names)}, or add the plugin with {add}, giving the full 40-character commit."
+            if names
+            else f"add the plugin with {add}, giving the full 40-character commit."
+        )
+        print(
+            f"WHAT: no plugin named {name!r}. WHY: only the plugins this project's lock names can be switched. "
+            f"HOW: {how}",
+            file=sys.stderr,
+        )
+        return 1
+    try:
+        changed = switch(Path.cwd(), names, name, enable=sub == "enable")
+    except Refusal as refusal:
+        print(
+            f"WHAT: {refusal.what}. WHY: {refusal.why}. HOW: {refusal.how}",
+            file=sys.stderr,
+        )
+        return 1
+    state = "in effect" if sub == "enable" else "out of effect"
+    print(f"{name} is {state} in this project" + ("" if changed else " (no change)"))
+    return 0
+
+
+def _handle_flows(args: list[str]) -> int:
+    """Subcommand: list the flows in effect for the current project, each with its origin."""
+    from pathlib import Path
+
+    from nwexpress.domain.refusal import Refusal
+    from nwexpress.infrastructure.plugins.flows import flow_rows
+    from nwexpress.infrastructure.plugins.plugin_folder_refusal import (
+        PluginFolderRefusal,
+    )
+
+    if args and args[0] in ("--help", "-h", "help"):
+        print("Usage: nwave-ai flows")
+        return 0
+    if args:
+        print("Usage: nwave-ai flows", file=sys.stderr)
+        return 1
+    try:
+        rows, waiting = flow_rows(Path.cwd(), Path.home())
+    except PluginFolderRefusal as refusal:
+        _print_plugin_defects(refusal)
+        return 1
+    except Refusal as refusal:
+        print(
+            f"WHAT: {refusal.what}. WHY: {refusal.why}. HOW: {refusal.how}",
+            file=sys.stderr,
+        )
+        return 1
+    from nwexpress.domain.plugin_check.shown_name import shown_name
+    from nwexpress.infrastructure.plugin_source.defect_line import defect_line
+
+    shown_rows = [(shown_name(name), shown_name(origin)) for name, origin in rows]
+    width = max((len(name) for name, _ in shown_rows), default=0)
+    for name, origin in shown_rows:
+        print(f"{name:<{width}}  {origin}")
+    for defect in waiting:
+        print(defect_line(defect), file=sys.stderr)
+    return 0
+
+
+def _check_plugin(args: list[str]) -> int:
+    """Subcommand: check a plugin folder whole, with no installer step and no network."""
+    from nwexpress.infrastructure.plugin_source.plugin_check_command import (
+        run_plugin_check,
+    )
+
+    if len(args) != 1:
+        print(
+            "WHAT: the plugin folder is missing or extra. WHY: plugin check reads exactly one folder. "
+            "HOW: nwave-ai plugin check <folder>, with the folder that holds the plugin.",
+            file=sys.stderr,
+        )
+        return 1
+    return run_plugin_check(args[0])
+
+
+def https_transport():
+    """The transport of the plugin add's archive fetch: urllib's opener, refusing a redirect to any address but https.
+
+    The oracle of the plugin add replaces this one function with a fake archive host, so no test reaches the network.
+    """
+    from nwexpress.infrastructure.plugin_source.https_archive_fetch import (
+        https_only_transport,
+    )
+
+    return https_only_transport()
+
+
+def plugin_clock():
+    """The clock an approval is stamped with: the system clock, in UTC to the second.
+
+    The oracle of the plugin approval replaces this one function with a fixed clock, so no test depends on the wall clock.
+    """
+    from nwexpress.infrastructure.plugin_source.system_approval_clock import (
+        SystemApprovalClock,
+    )
+
+    return SystemApprovalClock()
+
+
+def _add_plugin(args: list[str]) -> int:
+    """Subcommand: fetch a plugin from a GitHub repository at a commit, check it, copy it to the account folder and record it in the lock."""
+    from pathlib import Path
+
+    from nwexpress.infrastructure.plugin_source.account_copy_store import (
+        AccountCopyStore,
+    )
+    from nwexpress.infrastructure.plugin_source.https_archive_fetch import (
+        HttpsArchiveFetch,
+    )
+    from nwexpress.infrastructure.plugin_source.lock_file_store import (
+        LockFileStore,
+        plugins_lock_path,
+    )
+    from nwexpress.infrastructure.plugin_source.plugin_add_command import (
+        run_plugin_add,
+    )
+
+    return run_plugin_add(
+        args,
+        fetch=HttpsArchiveFetch(https_transport()),
+        lock=LockFileStore(plugins_lock_path(Path.cwd())),
+        copies=AccountCopyStore(Path.home()),
+        clock=plugin_clock(),
+        skills=_host_skills(),
+    )
+
+
+def _host_skills():
+    """The skills of a plugin in Claude Code: the folder the one location rule gives (an absolute CLAUDE_CONFIG_DIR, else .claude in
+    the account home). A relative CLAUDE_CONFIG_DIR gives an adapter that holds the refusal of that rule and says it only to a plugin
+    that carries skills: the verbs never touch the host for a plugin without skills."""
+    import os
+    from pathlib import Path
+
+    from nwave_ai.platform.locations import NWaveLocations
+    from nwave_ai.platform.result import Failure
+    from nwexpress.infrastructure.plugin_source.claude_code_skills import (
+        ClaudeCodeSkills,
+    )
+
+    resolved = NWaveLocations.resolve(
+        Path.home(), Path.cwd(), None, os.environ.get("CLAUDE_CONFIG_DIR"), None
+    )
+    if isinstance(resolved, Failure):
+        return ClaudeCodeSkills(None, refusal=str(resolved.error))
+    return ClaudeCodeSkills(resolved.unwrap().claude_config_dir)
+
+
+def _remove_plugin(args: list[str]) -> int:
+    """Subcommand: remove a locked plugin: the files of its skills, its receipt, its lock entry and its account copy."""
+    from pathlib import Path
+
+    from nwexpress.infrastructure.plugin_source.account_copy_store import (
+        AccountCopyStore,
+    )
+    from nwexpress.infrastructure.plugin_source.lock_file_store import (
+        LockFileStore,
+        plugins_lock_path,
+    )
+    from nwexpress.infrastructure.plugin_source.plugin_remove_command import (
+        run_plugin_remove,
+    )
+    from nwexpress.infrastructure.plugins.account_copy_files import AccountCopyReader
+
+    return run_plugin_remove(
+        args,
+        lock=LockFileStore(plugins_lock_path(Path.cwd())),
+        copies=AccountCopyStore(Path.home()),
+        skills=_host_skills(),
+        reader=AccountCopyReader(Path.home()),
+    )
+
+
+def _status_plugin(args: list[str]) -> int:
+    """Subcommand: show what the project's lock records for each plugin and whether its account copy is the locked copy."""
+    from pathlib import Path
+
+    from nwexpress.infrastructure.plugin_source.lock_file_store import (
+        LockFileStore,
+        plugins_lock_path,
+    )
+    from nwexpress.infrastructure.plugin_source.plugin_status_command import (
+        run_plugin_status,
+    )
+    from nwexpress.infrastructure.plugins.account_copy_files import AccountCopyReader
+
+    return run_plugin_status(
+        args,
+        lock=LockFileStore(plugins_lock_path(Path.cwd())),
+        copies=AccountCopyReader(Path.home()),
+        skills=_host_skills(),
+    )
+
+
 def _handle_plugin(args: list[str]) -> int:
     """Subcommand: install/uninstall/list nWave tool plugins."""
     if not args or args[0] in ("--help", "-h", "help"):
@@ -1441,8 +1681,24 @@ def _handle_plugin(args: list[str]) -> int:
         print()
         print("Subcommands:")
         print("  list                   List known plugins")
+        print(
+            "  check <folder>         Check a plugin folder: every defect at once, no install, no network"
+        )
+        print(
+            "  add <repository> <commit> [--digest D --by NAME]  Fetch a plugin from a GitHub repository at a full commit, check it and record it for this project; --digest and --by approve it"
+        )
+        print(
+            "  status                 Show each plugin this project's lock names, its approval, whether its copy is the locked copy and the state of its skills"
+        )
+        print(
+            "  remove <name>          Remove a locked plugin: the files of its skills, its lock entry and its account copy"
+        )
         print("  install <name>         Install a plugin (e.g. `dedup`)")
         print("  uninstall <name>       Remove an installed plugin")
+        print("  enable <name>          Put a locked plugin in effect for this project")
+        print(
+            "  disable <name>         Take a locked plugin out of effect for this project"
+        )
         print()
         print("Known plugins:")
         for name, pkg in sorted(KNOWN_PLUGINS.items()):
@@ -1451,10 +1707,25 @@ def _handle_plugin(args: list[str]) -> int:
 
     sub = args[0]
 
+    if sub in ("enable", "disable"):
+        return _switch_plugin(sub, args[1:])
+
     if sub == "list":
         for name, pkg in sorted(KNOWN_PLUGINS.items()):
             print(f"{name}\t{pkg}")
         return 0
+
+    if sub == "check":
+        return _check_plugin(args[1:])
+
+    if sub == "add":
+        return _add_plugin(args[1:])
+
+    if sub == "status":
+        return _status_plugin(args[1:])
+
+    if sub == "remove":
+        return _remove_plugin(args[1:])
 
     if sub not in ("install", "uninstall"):
         print(f"Unknown plugin subcommand: {sub}", file=sys.stderr)
@@ -1691,13 +1962,17 @@ def _handle_model(args: list[str]) -> int:
     return 0
 
 
-_RIGOR_USAGE = (
-    "Usage: nwave-ai rigor [--show] [--yes] [--models keep | --model-set "
-    "GROUP_OR_ROLE=PROVIDER/MODEL ...] [--review-rounds 1-5|current] "
-    "[--examine-level quick|standard|extended|current] "
-    "[--documents yes|no|keep [--document-language LANG]] "
-    "[--hosts HOST[,HOST...]|none|keep]"
-)
+def _rigor_usage(limits):
+    """The usage line of the rigor command; the review range and the level names come from the catalog."""
+    return (
+        "Usage: nwave-ai rigor [--show] [--yes] [--models keep | --model-set "
+        "GROUP_OR_ROLE=PROVIDER/MODEL ...] "
+        f"[--review-rounds {limits.review.span_text()}|current] "
+        f"[--examine-level {limits.examine.pipe_text()}|current] "
+        "[--examine-sizes S,M,L] [--review-slice-sizes S,M,L] "
+        "[--documents yes|no|keep [--document-language LANG]] "
+        "[--hosts HOST[,HOST...]|none|keep]"
+    )
 
 
 def _rigor_agents_home() -> Path:
@@ -1802,11 +2077,21 @@ def _handle_rigor(args: list[str]) -> int:
     import os
 
     from nwave_ai.platform import rigor_core, rigor_hosts
+    from nwcore.adapters.rigor.limits_catalog import LimitsCatalog
+    from nwcore.result.outcome import Refused
+
+    loaded = LimitsCatalog.read()
+    if isinstance(loaded, Refused):
+        defect = loaded.defects[0]
+        return _rigor_print_refusal(
+            rigor_core.Refusal(defect.what, defect.why, defect.how)
+        )
+    limits = loaded.value
 
     parsed_options = rigor_core.parse_options(tuple(args))
     if isinstance(parsed_options, Failure):
         what = parsed_options.error.render()
-        print(f"{what}\n{_RIGOR_USAGE}", file=sys.stderr)
+        print(f"{what}\n{_rigor_usage(limits)}", file=sys.stderr)
         return 2
     options = parsed_options.unwrap()
     show = options.show
@@ -1816,6 +2101,22 @@ def _handle_rigor(args: list[str]) -> int:
     documents = options.documents
     document_language = options.document_language
     hosts = options.hosts
+    examine_sizes_answer: tuple[str, ...] | None = None
+    if options.examine_sizes is not None:
+        parsed_sizes = rigor_core.parse_size_option(
+            options.examine_sizes, "--examine-sizes", "examine.sizes"
+        )
+        if isinstance(parsed_sizes, Failure):
+            return _rigor_print_refusal(parsed_sizes.error)
+        examine_sizes_answer = parsed_sizes.unwrap()
+    slice_sizes_answer: tuple[str, ...] | None = None
+    if options.review_slice_sizes is not None:
+        parsed_slice_sizes = rigor_core.parse_size_option(
+            options.review_slice_sizes, "--review-slice-sizes", "review.slice_sizes"
+        )
+        if isinstance(parsed_slice_sizes, Failure):
+            return _rigor_print_refusal(parsed_slice_sizes.error)
+        slice_sizes_answer = parsed_slice_sizes.unwrap()
 
     repo_root = Path.cwd()
     project_path = repo_root / ".nwave" / "config.json"
@@ -1834,9 +2135,19 @@ def _handle_rigor(args: list[str]) -> int:
     published = _rigor_published_roles()
     published_tools = {name: entry["tools"] for name, entry in published.items()}
 
-    examine_resolved = rigor_core.resolved_examine_level(repo_tier, global_tier)
+    examine_resolved = rigor_core.resolved_examine_level(
+        repo_tier, global_tier, limits.examine
+    )
     if isinstance(examine_resolved, Failure):
         return _rigor_print_refusal(examine_resolved.error)
+    sizes_resolved = rigor_core.resolved_size_lists(repo_tier)
+    if show and isinstance(sizes_resolved, Failure):
+        return _rigor_print_refusal(sizes_resolved.error)
+    size_pairs = (
+        sizes_resolved.unwrap()
+        if isinstance(sizes_resolved, Success)
+        else rigor_core.built_in_size_pairs()
+    )
     effective = rigor_core.EffectiveScope(
         roles=tuple(
             (
@@ -1850,9 +2161,13 @@ def _handle_rigor(args: list[str]) -> int:
             )
             for role in sorted(published_tools)
         ),
-        review_rounds=rigor_core.resolved_review_rounds(repo_tier, global_tier),
+        review_rounds=rigor_core.resolved_review_rounds(
+            repo_tier, global_tier, limits.review
+        ),
         documents=rigor_core.resolved_documents(repo_tier, global_tier),
         examine_level=examine_resolved.unwrap(),
+        examine_sizes=size_pairs[0],
+        review_slice_sizes=size_pairs[1],
     )
 
     if show:
@@ -1885,7 +2200,9 @@ def _handle_rigor(args: list[str]) -> int:
     rounds_value: int | str | None = None
     if review_rounds is not None:
         effective_rounds, _ = effective.review_rounds
-        parsed_rounds = rigor_core.parse_review_rounds(review_rounds, effective_rounds)
+        parsed_rounds = rigor_core.parse_review_rounds(
+            review_rounds, effective_rounds, limits.review
+        )
         if isinstance(parsed_rounds, Failure):
             return _rigor_print_refusal(parsed_rounds.error)
         rounds_value = (
@@ -1899,15 +2216,17 @@ def _handle_rigor(args: list[str]) -> int:
 
     examine_answer: str | None = None
     if options.examine_level is not None:
-        parsed_examine = rigor_core.parse_examine_level(options.examine_level)
+        parsed_examine = rigor_core.parse_examine_level(
+            options.examine_level, limits.examine
+        )
         if isinstance(parsed_examine, Failure):
             refusal = parsed_examine.error
             return _rigor_print_refusal(
                 rigor_core.Refusal(
                     refusal.what,
                     refusal.why,
-                    "run the command again with --examine-level quick, standard or "
-                    "extended. Use current to write nothing.",
+                    f"run the command again with --examine-level {limits.examine.or_text()}. "
+                    "Use current to write nothing.",
                 )
             )
         examine_answer = parsed_examine.unwrap()
@@ -2001,7 +2320,7 @@ def _handle_rigor(args: list[str]) -> int:
 
             def show_question(option: str) -> str:
                 block, prompt = rigor_core.question(
-                    option, known_hosts, language_in_effect
+                    option, known_hosts, language_in_effect, limits
                 )
                 for line in block:
                     print(line)
@@ -2031,7 +2350,9 @@ def _handle_rigor(args: list[str]) -> int:
                 def parse_rounds(text: str) -> Any:
                     if text in {"", "current"}:
                         return Success("current")
-                    parsed_round = rigor_core.parse_review_rounds(text, current_rounds)
+                    parsed_round = rigor_core.parse_review_rounds(
+                        text, current_rounds, limits.review
+                    )
                     if isinstance(parsed_round, Failure):
                         return parsed_round
                     return Success(parsed_round.unwrap())
@@ -2044,7 +2365,9 @@ def _handle_rigor(args: list[str]) -> int:
                 prompt = show_question("--examine-level")
                 examine_answer = ask_until_valid(
                     prompt,
-                    lambda text: rigor_core.parse_examine_level(text or "current"),
+                    lambda text: rigor_core.parse_examine_level(
+                        text or "current", limits.examine
+                    ),
                 )
                 if examine_answer is None:
                     return remaining_from("--examine-level")
@@ -2085,6 +2408,8 @@ def _handle_rigor(args: list[str]) -> int:
         document_language=document_language,
         hosts=answers_hosts,
         examine_level=examine_answer,
+        examine_sizes=examine_sizes_answer,
+        review_slice_sizes=slice_sizes_answer,
         confirmed=yes,
     )
     validated = rigor_core.validate_answers(answers, published_tools)
@@ -2187,10 +2512,11 @@ def _handle_rigor(args: list[str]) -> int:
                 f"  review rounds: {answers.review_rounds} "
                 f"(was {rounds}, {rounds_source})"
             )
-    previous_name, previous_source = effective.examine_level
-    for line in rigor_core.summary_examine_lines(
-        answers.examine_level, previous_name, previous_source
-    ):
+    chosen_name = answers.examine_level
+    chosen_level = (
+        None if chosen_name in (None, "current") else limits.examine.named(chosen_name)
+    )
+    for line in rigor_core.summary_examine_lines(chosen_level, effective.examine_level):
         print(line)
     brief_before, brief_source = effective.documents
     previous_documents = (
@@ -2322,7 +2648,9 @@ def _print_usage(version: str) -> int:
         "  rigor          Choose this project's quality scope (models, review rounds, documents)"
     )
     print("  outcomes       Register / check shipped outcomes (Tier-1 collision)")
-    print("  plugin         Manage tool plugins (install/uninstall/list)")
+    print(
+        "  plugin         Manage plugins (add/check/status/remove/enable/disable/install/uninstall/list)"
+    )
     print("  project        Enable, disable, or configure nWave for this project")
     print("  mode           Set the global activation mode (all/opt-in)")
     print(
@@ -2747,6 +3075,8 @@ _ACTIVATION_HANDLERS = {
     "status": _handle_status,
     "completion": _handle_completion,
     "rigor": _handle_rigor,
+    "plugin": _handle_plugin,
+    "flows": _handle_flows,
 }
 
 
@@ -2809,11 +3139,13 @@ def main() -> int:
 
         return handle_outcomes(sys.argv[2:])
     elif command == "tests":
-        from nwave_ai.testrun.cli import main as tests_main
+        from nwave_ai.testrun.start import run as run_tests
 
-        return tests_main(sys.argv[2:])
+        return run_tests(sys.argv[2:])
     elif command == "plugin":
         return _handle_plugin(sys.argv[2:])
+    elif command == "flows":
+        return _handle_flows(sys.argv[2:])
     elif command == "model":
         return _handle_model(sys.argv[2:])
     elif command == "rigor":

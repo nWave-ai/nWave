@@ -1,0 +1,36 @@
+# The close receipt of a role's publication: the document nwdes writes beside its closes and reads back at commit.
+# Its [[receipt]] row is the contract the receipt store reads: the path (relative to nwdes's private folder, with the
+# subject hole), the member that names the subject, the window the receipt covers, the anchor it was made at, the entries
+# that map each published path to its digest, and the digest rule.
+api = 2
+
+[[record]]
+id = "close_scope"
+kind = "record"
+required = ["kind", "id"]
+
+[record.members]
+kind = { kind = "text" }
+id = { kind = "text" }
+slice = { kind = "text" }
+
+[[record]]
+id = "close_receipt"
+kind = "record"
+required = ["role", "scope", "head", "paths"]
+
+[record.members]
+role = { kind = "text" }
+scope = { kind = "record", of = "close_scope" }
+head = { kind = "text" }
+paths = { kind = "map", value = { kind = "text" } }
+
+[[receipt]]
+id = "close"
+record = "close_receipt"
+path = "closes/{subject}.json"
+digest = "sha256"
+subject = "role"
+window = "scope"
+anchor = "head"
+entries = "paths"

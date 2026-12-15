@@ -19,7 +19,7 @@ gate, workflow state or substitute for semantic acceptance tests.
 - Explicit probe: use the named production diff.
 - Nightly delta: use production files changed since the last successful
   mutation run.
-- Never infer targets from `docs/feature/`, feature-delta, a progress ledger,
+- Never infer targets from the feature documents (`nwdes document read --kind feature`), feature-delta, a progress ledger,
   filenames alone or the implementation agent's claims.
 
 If the diff is empty, report `not-applicable` and stop. If a target is

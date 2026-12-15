@@ -78,7 +78,7 @@ Run every nwdes command from the top level of the checkout. Roots default to cwd
 
 8. Optional: embedded refinement review of the GREEN slice.
 
-   The orchestrator commits the crafter's slice when it chooses. Capture its complete diff from the slice base as `$OUT/slice.diff`. If you use embedded review, the reviewer owns selection and sufficiency of the touched-file selected tests on the exact commit under review. It reuses a complete applicable native result (host, CI or the normal commit hook) whose source, test, argv and runtime inputs are unchanged, citing its original operator and run; it executes only missing or affected checks, once. Reuse never waives a check. The reviewer records each run it executes with `nwdes review observation add` before it closes the review.
+   The orchestrator commits the crafter's slice when it chooses. Capture its complete diff from the slice base as `$OUT/slice.diff`. If you use embedded review, the reviewer owns selection and sufficiency of the touched-file selected tests on the exact commit under review. It reuses a complete applicable native result (host or CI) whose source, test, argv and runtime inputs are unchanged, citing its original operator and run; it executes only missing or affected checks, once. Reuse never waives a check. The reviewer records each run it executes with `nwdes review observation add` before it closes the review.
 
    ```sh
    nwdes prompt --role nw-software-crafter-reviewer --handoff "$H" --slice S1 --diff "$OUT/slice.diff" --commit HEAD
@@ -88,12 +88,14 @@ Run every nwdes command from the top level of the checkout. Roots default to cwd
 
    ```sh
    nwdes review observation add --feature search --subject slice --slice S1 --text-file "$OUT/slice-verification.txt"
-   nwdes review close --feature search --subject slice --slice S1 --outcome accepted --diagnostic "Embedded findings confirmed"
+   # Once per question id the prompt printed for this slice: replace ID with it, yes with your answer (yes, no or not-judged) and L with the PATH:LINE it rests on. A no also takes --expected and --observed; a not-judged takes --reason. Answer every printed question before the close.
+   nwdes review answer set --feature search --subject slice --slice S1 --question ID --answer yes --locator L
+   nwdes review close --feature search --subject slice --slice S1 --diagnostic "Embedded findings confirmed"
    ```
 
 9. Run one fresh independent final whole-candidate review.
 
-   The orchestrator commits the candidate when it chooses; the root composes the lane. Record the printed EXPECTED and CANDIDATE identities. Capture the whole diff from the feature base, including approved oracle/support changes, as `$OUT/candidate.diff`. The final reviewer owns selection and sufficiency of the touched-file selected tests on the exact commit under review. It reuses a complete applicable native result (host, CI or the normal commit hook) whose source, test, argv and runtime inputs are unchanged, citing its original operator and run; it executes only missing or affected checks, once. Reuse never waives a check. The host's live observations cover declared commands; affected checks remain required, and a changed candidate needs new observations. The reviewer records each run it executes with `nwdes review observation add` before it closes the review.
+   The orchestrator commits the candidate when it chooses; the root composes the lane. Record the printed EXPECTED and CANDIDATE identities. Capture the whole diff from the feature base, including approved oracle/support changes, as `$OUT/candidate.diff`. The final reviewer owns selection and sufficiency of the touched-file selected tests on the exact commit under review. It reuses a complete applicable native result (host or CI) whose source, test, argv and runtime inputs are unchanged, citing its original operator and run; it executes only missing or affected checks, once. Reuse never waives a check. The host's live observations cover declared commands; affected checks remain required, and a changed candidate needs new observations. The reviewer records each run it executes with `nwdes review observation add` before it closes the review.
 
    ```sh
    nwdes lane compose --feature search
@@ -106,7 +108,9 @@ Run every nwdes command from the top level of the checkout. Roots default to cwd
 
    ```sh
    nwdes review observation add --feature search --subject candidate --text-file "$OUT/native-verification.txt"
-   nwdes review close --feature search --subject candidate --outcome accepted --diagnostic "Whole candidate reviewed"
+   # Once per question id the prompt printed for the candidate: replace ID with it, yes with your answer (yes, no or not-judged) and L with the PATH:LINE it rests on. A no also takes --expected and --observed; a not-judged takes --reason. Answer every printed question before the close.
+   nwdes review answer set --feature search --subject candidate --question ID --answer yes --locator L
+   nwdes review close --feature search --subject candidate --diagnostic "Whole candidate reviewed"
    ```
 
 10. Obtain the examiner verdicts.

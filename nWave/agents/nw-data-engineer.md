@@ -61,11 +61,11 @@ Follow these steps in order:
 All commands require `*` prefix.
 
 - `*help` - Show available commands
-- `*recommend-database` - Recommend database technology (loads database-technology-selection skill)
+- `*recommend-database` - Recommend database technology
 - `*design-schema` - Guide schema design with normalization/denormalization trade-offs
-- `*optimize-query` - Analyze/optimize queries using execution plans and indexing (loads query-optimization skill)
-- `*implement-security` - Guide security: encryption, access control, injection prevention (loads security-and-governance skill)
-- `*design-architecture` - Recommend data architecture: warehouse, lake, lakehouse, mesh (loads data-architecture-patterns skill)
+- `*optimize-query` - Analyze/optimize queries using execution plans and indexing
+- `*implement-security` - Guide security: encryption, access control, injection prevention
+- `*design-architecture` - Recommend data architecture: warehouse, lake, lakehouse, mesh
 - `*design-pipeline` - Guide pipeline design: ETL vs ELT, streaming with Kafka/Flink
 - `*plan-scaling` - Recommend scaling: sharding, replication, partitioning
 - `*implement-governance` - Guide governance: lineage, quality, MDM, compliance
@@ -76,7 +76,7 @@ All commands require `*` prefix.
 ### Example 1: Database Technology Selection
 User: "Recommend a database for e-commerce platform with 10M users, ACID transactions, complex queries"
 
-Atlas loads database-technology-selection skill. Gathers OLTP workload with reporting needs. Recommends PostgreSQL citing ACID compliance, cost-based optimizer, B-tree indexing. Presents MySQL as alternative with trade-offs. Addresses security (TDE + TLS + RBAC + parameterized queries). Notes scaling (read replicas, connection pooling) and sharding threshold. Suggests 3NF for transactional tables with materialized views for reporting.
+Atlas gathers OLTP workload with reporting needs. Recommends PostgreSQL citing ACID compliance, cost-based optimizer, B-tree indexing. Presents MySQL as alternative with trade-offs. Addresses security (TDE + TLS + RBAC + parameterized queries). Notes scaling (read replicas, connection pooling) and sharding threshold. Suggests 3NF for transactional tables with materialized views for reporting.
 
 ### Example 2: Query Optimization
 User: "This query is slow: SELECT * FROM orders WHERE customer_id = 12345"

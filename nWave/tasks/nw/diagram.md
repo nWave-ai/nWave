@@ -13,7 +13,7 @@ Generate standalone architecture diagram content from design documents, without 
 
 ## Context Files Required
 
-- docs/product/architecture/brief.md (SSOT — component boundaries, technology stack, design decisions)
+- the product architecture brief, `architecture-brief.md`, read with `nwdes document read --kind product --name architecture-brief.md` (SSOT — component boundaries, technology stack, design decisions)
 
 ## Agent Invocation
 
@@ -21,13 +21,13 @@ Generate standalone architecture diagram content from design documents, without 
 
 Return semantic diagram content in the configured format for {architecture-component}, following R1-R12 of the `nw-diagram` skill; do not write final architecture-document bytes or diagram files. The caller checks R1-R12 on the source, returns each failed rule id to the architect, validates the content with the selected renderer and writes any requested diagram files.
 
-**Context Files:** docs/product/architecture/brief.md
+**Context Files:** `architecture-brief.md`, read with `nwdes document read --kind product --name architecture-brief.md`
 
 **Configuration:**
 - diagram_type: component (component|deployment|sequence|data|context)
 - format: mermaid (mermaid|plantuml|c4)
 - level: container (context|container|component)
-- output_directory (caller-owned, if files requested): docs/product/architecture/
+- output (caller-owned, if files requested): handed over with `nwdes document write --kind product --name architecture-NAME --body-file PATH`
 
 
 ## Success Criteria
@@ -54,6 +54,6 @@ Morgan reads architecture docs and returns Mermaid container diagram content sho
 ## Example File Output (when requested)
 
 ```
-docs/product/architecture/
-  payment-service-container.mmd
+architecture-  (product documents, names prefixed architecture-)
+  architecture-payment-service-container.mmd
 ```

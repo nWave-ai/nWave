@@ -27,7 +27,7 @@ What is the project's architectural style?
 |
 +-- Modular Monolith
 |   --> Module-first: tests/modules/{module}/{unit,integration}/
-|   --> Architecture tests per module (dependency rule enforcement)
+|   --> Architecture tests per general law (dependency rule enforcement), not per module
 |   --> Inter-module tests in tests/inter_module/
 |
 +-- Microservices

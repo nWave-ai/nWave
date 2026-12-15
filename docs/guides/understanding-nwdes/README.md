@@ -46,11 +46,12 @@ hunted down afterwards; it cannot be written in the first place. Records stay
 honest because the tool makes wrong states hard to produce:
 
 - **Roles type values, they do not write JSON.** Each role calls its kind's
-  verbs (`nwdes product promise add`, `nwdes review finding add`, `nwdes
+  verbs (`nwdes product promise add`, `nwdes review answer set`, `nwdes
   examine verdict set`, ...). nwdes assigns the IDs, builds the form and
   serializes the file. A role cannot hand-craft a malformed record.
 - **A close is checked before it is published.** Every recording ends with a
-  `close` that carries an outcome and a diagnostic. An invalid close is
+  `close` and a diagnostic; a review's close takes no outcome, because nwdes
+  derives accepted or rejected from the answers. An invalid close is
   refused and the draft is preserved unchanged, so the owning role corrects
   its own values.
 - **Every refusal states WHAT, WHY and HOW.** One concrete example: a

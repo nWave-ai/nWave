@@ -51,7 +51,7 @@ Inside the `@walking_skeleton` scenario, real adapters serve driven-internal/loc
 
 ### Determinism Contract
 
-Real-adapter WS tests accept non-determinism as a trade-off for environmental realism. InMemory acceptance tests remain the fast deterministic inner loop. The WS is the slow truth-checking outer loop. Both are necessary. If WS fails, triage: logic failure (fix code) or environment failure (retry, investigate infra).
+Real-adapter WS tests accept non-determinism as a trade-off for environmental realism. InMemory acceptance scenarios remain the fast deterministic check. The WS is the slow truth-checking check. Both are necessary. If WS fails, triage: logic failure (fix code) or environment failure (retry, investigate infra).
 
 ### Infrastructure-Failure Handling
 
@@ -87,7 +87,7 @@ A source-blind reviewer judges only its supplied packet: a driven-adapter real-I
 
 The RED-phase `fail-for-right-reason` gate (Mandate-7) carries different semantics for an acceptance slice vs an adapter-integration slice. Conflating the two produces false-positive convergence — an AT that "fails" because the adapter contract is not yet authored is NOT the same shape of failure as an AT that "fails" because the feature behavior is missing.
 
-Reference: design spike v2 `docs/analysis/adapter-integration-slice-design-2026-05-27.md` §6 surface #10.
+Reference: design spike v2 `adapter-integration-slice-design-2026-05-27.md` (analysis, §6 surface #10), read with `nwdes document read --kind analysis --name adapter-integration-slice-design-2026-05-27.md`.
 
 ### Two RED-phase modes — distinguished by the failure source
 

@@ -17,7 +17,7 @@ against the generated grammar, not incidental tool or file conventions. Apply
 with local verified reasons; scores never offset a blocker or turn designed
 guarantees into observed evidence.
 
-Load `nw-cross-cutting-invariants` and apply `flow:findings-go-to-the-owner-directly` when exchanging findings or questions between roles.
+Read `~/.claude/skills/nw-cross-cutting-invariants/SKILL.md` and apply `flow:findings-go-to-the-owner-directly` when exchanging findings or questions between roles.
 
 ## Dimension 1: Architectural Bias Detection
 
@@ -87,7 +87,7 @@ Failure: Q1=NO (wrong problem) | Q2=MISSING (no alternatives) | Q3=INVERTED (>50
 ```yaml
 review_id: "arch_rev_{timestamp}"
 reviewer: "solution-architect-reviewer"
-artifact: "docs/product/architecture/brief.md, docs/product/architecture/adr-*.md"
+artifact: "architecture-brief.md, architecture-adr-*.md (kind product)"
 iteration: {1 or 2}
 
 strengths:

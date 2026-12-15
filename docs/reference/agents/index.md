@@ -23,7 +23,7 @@
 | --- | --- | --- |
 | [nw-acceptance-designer](nw-acceptance-designer.md) | Authors the public executable oracle when required. | 15 |
 | [nw-acceptance-designer-reviewer](nw-acceptance-designer-reviewer.md) | Independently approves or finds defects in the consolidated public oracle. | 9 |
-| [nw-agent-builder](nw-agent-builder.md) | Use when creating new AI agents, validating agent specifications, optimizing requested existing SKILL.md assets, optimizing command definitions, or ensuring compliance with Claude Code best practices. Creates focused, research-validated agents (200-400 lines) with Skills for domain knowledge. | 11 |
+| [nw-agent-builder](nw-agent-builder.md) | Use when creating new AI agents or new skills, validating agent specifications, optimizing requested existing SKILL.md assets, optimizing command definitions, or ensuring compliance with Claude Code best practices. Creates focused, research-validated agents (200-400 lines) with Skills for domain knowledge. | 11 |
 | [nw-agent-builder-reviewer](nw-agent-builder-reviewer.md) | Use for review and critique tasks - Agent design and quality review specialist. Runs on Haiku for cost efficiency. | 6 |
 | [nw-data-engineer](nw-data-engineer.md) | Use for database technology selection, data architecture design, query optimization, schema design, security implementation, and governance guidance. Provides evidence-based recommendations across RDBMS and NoSQL systems. | 5 |
 | [nw-data-engineer-reviewer](nw-data-engineer-reviewer.md) | Use for review and critique tasks - Data architecture and pipeline review specialist. Runs on Haiku for cost efficiency. | 2 |
@@ -58,7 +58,7 @@
 | --- | --- | --- | --- |
 | [nw-acceptance-designer](nw-acceptance-designer.md) | Other | Authors the public executable oracle when required. | 15 |
 | [nw-acceptance-designer-reviewer](nw-acceptance-designer-reviewer.md) | Other | Independently approves or finds defects in the consolidated public oracle. | 9 |
-| [nw-agent-builder](nw-agent-builder.md) | Other | Use when creating new AI agents, validating agent specifications, optimizing requested existing SKILL.md assets, optimizing command definitions, or ensuring compliance with Claude Code best practices. Creates focused, research-validated agents (200-400 lines) with Skills for domain knowledge. | 11 |
+| [nw-agent-builder](nw-agent-builder.md) | Other | Use when creating new AI agents or new skills, validating agent specifications, optimizing requested existing SKILL.md assets, optimizing command definitions, or ensuring compliance with Claude Code best practices. Creates focused, research-validated agents (200-400 lines) with Skills for domain knowledge. | 11 |
 | [nw-agent-builder-reviewer](nw-agent-builder-reviewer.md) | Other | Use for review and critique tasks - Agent design and quality review specialist. Runs on Haiku for cost efficiency. | 6 |
 | [nw-data-engineer](nw-data-engineer.md) | Other | Use for database technology selection, data architecture design, query optimization, schema design, security implementation, and governance guidance. Provides evidence-based recommendations across RDBMS and NoSQL systems. | 5 |
 | [nw-data-engineer-reviewer](nw-data-engineer-reviewer.md) | Other | Use for review and critique tasks - Data architecture and pipeline review specialist. Runs on Haiku for cost efficiency. | 2 |
