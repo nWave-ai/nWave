@@ -217,6 +217,7 @@ class TargetPlatform(Enum):
     CURSOR: Cursor IDE / agent (hooks under ~/.cursor/)
     COPILOT_CLI: GitHub Copilot CLI (@github/copilot, ~/.copilot/)
     OMP: oh-my-pi (omp, ~/.omp/)
+    VIBE: Mistral Vibe (vibe, ~/.vibe/)
     """
 
     CLAUDE_CODE = "claude_code"
@@ -226,6 +227,7 @@ class TargetPlatform(Enum):
     COPILOT_CLI = "copilot"
     OMP = "omp"
     DEVIN = "devin"
+    VIBE = "vibe"
 
 
 def _detect_claude_code() -> bool:
@@ -386,6 +388,24 @@ def _detect_devin() -> bool:
     return devin_binary or devin_config_exists
 
 
+def _detect_vibe() -> bool:
+    """Detect if Mistral Vibe is available for installation.
+
+    Checks two signals:
+    - `vibe` binary in PATH (via shutil.which)
+    - the Vibe home exists (~/.vibe/, or $VIBE_HOME)
+
+    Returns:
+        True if any Vibe signal is detected.
+    """
+    try:
+        from scripts.shared.install_paths import vibe_home
+    except ImportError:
+        from shared.install_paths import vibe_home  # type: ignore[no-redef]
+
+    return shutil.which("vibe") is not None or vibe_home().is_dir()
+
+
 def detect_target_platforms() -> set[TargetPlatform]:
     """Auto-detect which AI coding platforms are available for installation.
 
@@ -398,33 +418,23 @@ def detect_target_platforms() -> set[TargetPlatform]:
       `copilot` binary in PATH
     - OMP: `omp` binary in PATH OR the OMP native agent directory exists
     - Devin CLI: `devin` binary in PATH OR ~/.config/devin/ directory exists
+    - Mistral Vibe: `vibe` binary in PATH OR ~/.vibe/ (or $VIBE_HOME) exists
 
     Returns:
         Set of detected platforms, which is empty when no supported host is
         discoverable. The command entry point refuses that ambiguous case and
         tells the operator to select one explicitly with ``--platform``.
     """
-    platforms: set[TargetPlatform] = set()
-
-    if _detect_claude_code():
-        platforms.add(TargetPlatform.CLAUDE_CODE)
-
-    if _detect_opencode():
-        platforms.add(TargetPlatform.OPENCODE)
-
-    if _detect_codex():
-        platforms.add(TargetPlatform.CODEX)
-
-    if _detect_cursor():
-        platforms.add(TargetPlatform.CURSOR)
-
-    if _detect_copilot():
-        platforms.add(TargetPlatform.COPILOT_CLI)
-
-    if _detect_omp():
-        platforms.add(TargetPlatform.OMP)
-
-    if _detect_devin():
-        platforms.add(TargetPlatform.DEVIN)
-
+    # Built per call, so a test that replaces one detector is seen here.
+    detectors = (
+        (_detect_claude_code, TargetPlatform.CLAUDE_CODE),
+        (_detect_opencode, TargetPlatform.OPENCODE),
+        (_detect_codex, TargetPlatform.CODEX),
+        (_detect_cursor, TargetPlatform.CURSOR),
+        (_detect_copilot, TargetPlatform.COPILOT_CLI),
+        (_detect_omp, TargetPlatform.OMP),
+        (_detect_devin, TargetPlatform.DEVIN),
+        (_detect_vibe, TargetPlatform.VIBE),
+    )
+    platforms = {platform for detect, platform in detectors if detect()}
     return platforms

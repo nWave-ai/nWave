@@ -83,7 +83,8 @@ def _kept_event(event: str) -> str:
 
 #: Hosts that receive kept registrations (fact F419). pi and omp are not listed: their installers write TypeScript guard
 #: extensions that are fully rewritten from a template on each install, so they hold no stale nWave entry (checked by
-#: reading their code only, not by running them).
+#: reading their code only, not by running them). vibe is not listed either: its guard is a plugin folder nWave owns
+#: whole and rewrites on each install.
 HOSTS: tuple[str, ...] = ("claude", "codex", "cursor", "copilot")
 
 #: Matcher of the shell registration on Codex, Cursor and Copilot (fact F419).

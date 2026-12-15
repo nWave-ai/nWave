@@ -4,7 +4,7 @@ Defines canonical path rewrite mappings, forbidden fields, and exceptions
 used by all installer plugins. Every plugin that handles platform differences
 MUST import from this module rather than hardcoding rules locally (ADR-003).
 
-Supported platforms: claude_code, opencode, codex, omp, devin.
+Supported platforms: claude_code, opencode, codex, omp, devin, vibe.
 """
 
 from __future__ import annotations
@@ -291,6 +291,22 @@ COPILOT_PATH_REWRITES: tuple[tuple[str, str], ...] = (
 )
 
 COPILOT_PATH_REWRITE_EXCEPTIONS: tuple[str, ...] = ("~/.claude/lib/python",)
+
+# -- Mistral Vibe Path Rewrites ------------------------------------------------
+#
+# Vibe reads user skills from ~/.vibe/skills/<name>/SKILL.md and user agents from
+# ~/.vibe/agents/<name>.toml. A role path names the agents folder, as for Codex.
+# The DES runtime lib path is excepted, as for Devin and Copilot.
+
+VIBE_PATH_REWRITES: tuple[tuple[str, str], ...] = (
+    ("~/.claude/skills/", "~/.vibe/skills/"),
+    ("~/.claude/agents/nw/", "~/.vibe/agents/"),
+    ("~/.claude/agents/", "~/.vibe/agents/"),
+    ("~/.claude/nWave/skills/", "~/.vibe/skills/"),
+    ("~/.claude/nWave/", "~/.vibe/"),
+)
+
+VIBE_PATH_REWRITE_EXCEPTIONS: tuple[str, ...] = ("~/.claude/lib/python",)
 
 
 # -- OMP Agent Frontmatter Contract -------------------------------------------

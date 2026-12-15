@@ -353,6 +353,37 @@ def pi_extensions_dir(home_dir: Path | None = None) -> Path:
     return pi_agent_dir(home_dir) / "extensions"
 
 
+def vibe_home(home_dir: Path | None = None) -> Path:
+    """Return the Mistral Vibe home, ``$VIBE_HOME`` when set, otherwise ``~/.vibe``.
+
+    Vibe resolves its home the same way (``vibe.utils.vibe_home.get_vibe_home``,
+    Vibe 3.1.5): the variable is expanded and resolved, and an empty value is absent.
+    """
+    override = env_or_none("VIBE_HOME")
+    if override:
+        return Path(override).expanduser().resolve()
+    base = home_dir if home_dir is not None else agents_home()
+    return base / ".vibe"
+
+
+def vibe_skills_dir(home_dir: Path | None = None) -> Path:
+    """Return the Vibe user skills directory, ``<vibe home>/skills``.
+
+    Vibe also reads ``~/.agents/skills`` (the Codex root), after this one.
+    """
+    return vibe_home(home_dir) / "skills"
+
+
+def vibe_agents_dir(home_dir: Path | None = None) -> Path:
+    """Return the Vibe user agents directory, ``<vibe home>/agents`` (one ``<name>.toml`` per agent)."""
+    return vibe_home(home_dir) / "agents"
+
+
+def vibe_plugins_dir(home_dir: Path | None = None) -> Path:
+    """Return the Vibe user plugins directory, ``<vibe home>/plugins`` (one folder per plugin)."""
+    return vibe_home(home_dir) / "plugins"
+
+
 def nwave_config_dir() -> Path:
     """Return the global nWave state root for this install destination."""
     return agents_home() / ".nwave"

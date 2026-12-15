@@ -31,6 +31,8 @@ from scripts.shared.platform_contracts import (
     OMP_PATH_REWRITES,
     OPENCODE_PATH_REWRITE_EXCEPTIONS,
     OPENCODE_PATH_REWRITES,
+    VIBE_PATH_REWRITE_EXCEPTIONS,
+    VIBE_PATH_REWRITES,
 )
 
 
@@ -50,6 +52,7 @@ HOST_PATH_REWRITES: dict[str, tuple[tuple[str, str], ...]] = {
     "omp": OMP_PATH_REWRITES,
     "devin": DEVIN_PATH_REWRITES,
     "copilot": COPILOT_PATH_REWRITES,
+    "vibe": VIBE_PATH_REWRITES,
 }
 
 HOST_PATH_REWRITE_EXCEPTIONS: dict[str, tuple[str, ...]] = {
@@ -59,6 +62,7 @@ HOST_PATH_REWRITE_EXCEPTIONS: dict[str, tuple[str, ...]] = {
     "omp": OMP_PATH_REWRITE_EXCEPTIONS,
     "devin": DEVIN_PATH_REWRITE_EXCEPTIONS,
     "copilot": COPILOT_PATH_REWRITE_EXCEPTIONS,
+    "vibe": VIBE_PATH_REWRITE_EXCEPTIONS,
 }
 
 _EXCEPTION_CONTEXT_WINDOW = 100
